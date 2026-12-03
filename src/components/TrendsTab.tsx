@@ -63,6 +63,25 @@ const TRENDS_TOOLTIP_WRAPPER_STYLE: React.CSSProperties = {
   pointerEvents: 'none',
 };
 
+const TOOLTIP_ALLOW_ESCAPE = { x: false, y: false };
+const AXIS_TICK_STYLE = { fill: 'var(--chart-axis)', fontSize: 11 };
+const MOOD_CHART_MARGIN = { top: 10, right: 8, left: 0, bottom: 0 };
+const CORR_CHART_MARGIN = { top: 10, right: 4, left: 0, bottom: 0 };
+const MOOD_DOMAIN: [number, number] = [1, 5];
+const MOOD_TICKS = [1, 2, 3, 4, 5];
+const BAR_RADIUS: [number, number, number, number] = [6, 6, 0, 0];
+
+const formatMoodTooltipValue = (value: unknown): [string, string] => [
+  typeof value === 'number' && Number.isFinite(value)
+    ? `${value.toFixed(2)} / 5.0`
+    : 'No log',
+  'Mood avg',
+];
+
+const formatSleepTick = (v: number): string => `${v}h`;
+const formatStepsTick = (v: number): string =>
+  v >= 1000 ? `${Math.round(v / 1000)}k` : String(v);
+
 interface FriendlyPatternCopy {
   headline: string;
   body: string;
@@ -249,6 +268,23 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
       );
     }, [analytics.dailySeries, analytics.last7Series, selectedDateKey]);
 
+    const selectedDayTags = useMemo(() => {
+      if (!selectedDay) return [] as string[];
+      const seen = new Set<string>();
+      const tags: string[] = [];
+      for (const entry of selectedDay.entries) {
+        for (const tag of entry.tags) {
+          const trimmed = tag.trim();
+          if (trimmed && !seen.has(trimmed)) {
+            seen.add(trimmed);
+            tags.push(trimmed);
+            if (tags.length >= 3) return tags;
+          }
+        }
+      }
+      return tags;
+    }, [selectedDay]);
+
     const handleSelectDay = useCallback((dateKey: string) => {
       setSelectedDateKey(dateKey);
     }, []);
@@ -270,6 +306,18 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
           count: d.count,
         })),
       [analytics.dailySeries, rangeDays]
+    );
+
+    const handleChartClick = useCallback(
+      (state: { activeTooltipIndex?: unknown } | null | undefined) => {
+        const idx =
+          typeof state?.activeTooltipIndex === 'number'
+            ? state.activeTooltipIndex
+            : -1;
+        const item = idx >= 0 ? chartSeries[idx] : undefined;
+        if (item?.dateKey) handleSelectDay(item.dateKey);
+      },
+      [chartSeries, handleSelectDay]
     );
 
     const activeCorrStats =
@@ -536,15 +584,8 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} debounce={120}>
                     <ComposedChart
                       data={chartSeries}
-                      margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
-                      onClick={(state) => {
-                        const idx =
-                          typeof state?.activeTooltipIndex === 'number'
-                            ? state.activeTooltipIndex
-                            : -1;
-                        const item = idx >= 0 ? chartSeries[idx] : undefined;
-                        if (item?.dateKey) handleSelectDay(item.dateKey);
-                      }}
+                      margin={MOOD_CHART_MARGIN}
+                      onClick={handleChartClick}
                     >
                       <defs>
                         <linearGradient id="moodAreaFill" x1="0" y1="0" x2="0" y2="1">
@@ -556,30 +597,25 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                       <XAxis
                         dataKey="label"
                         interval={xAxisInterval}
-                        tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+                        tick={AXIS_TICK_STYLE}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
                         width={28}
-                        domain={[1, 5]}
-                        ticks={[1, 2, 3, 4, 5]}
-                        tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+                        domain={MOOD_DOMAIN}
+                        ticks={MOOD_TICKS}
+                        tick={AXIS_TICK_STYLE}
                         axisLine={false}
                         tickLine={false}
                       />
                       <Tooltip
                         trigger="hover"
                         isAnimationActive={false}
-                        allowEscapeViewBox={{ x: false, y: false }}
+                        allowEscapeViewBox={TOOLTIP_ALLOW_ESCAPE}
                         wrapperStyle={tooltipWrapperStyle}
                         contentStyle={TRENDS_TOOLTIP_STYLE}
-                        formatter={(value: unknown) => [
-                          typeof value === 'number' && Number.isFinite(value)
-                            ? `${value.toFixed(2)} / 5.0`
-                            : 'No log',
-                          'Mood avg',
-                        ]}
+                        formatter={formatMoodTooltipValue}
                       />
                       {analytics.avgScore !== null && (
                         <ReferenceLine
@@ -696,73 +732,66 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                 </div>
 
                 {/* Synchronized Selected-Day Context Bar */}
-                {selectedDay && (() => {
-                  const selectedDayTags = selectedDay.entries
-                    .flatMap((e) => e.tags)
-                    .filter((tag) => tag.trim().length > 0)
-                    .filter((v, i, a) => a.indexOf(v) === i)
-                    .slice(0, 3);
-                  return (
-                    <motion.div
-                      key={`context-${selectedDay.dateKey}`}
-                      initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={effectsSpring}
-                      aria-live="polite"
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--ink-secondary)] tabular-nums">
-                        <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                          {selectedDay.fullDateLabel}
-                        </strong>
-                        {selectedDay.count > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {selectedDay.count} {selectedDay.count === 1 ? 'check-in' : 'check-ins'}
-                            </span>
-                          </>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          Sleep{' '}
-                          <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                            {wearableSensors.sleep
-                              ? `${selectedDay.biometric.sleepHours.toFixed(1)}h`
-                              : 'paused'}
-                          </strong>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          HRV{' '}
-                          <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                            {wearableSensors.heartRateHrv
-                              ? `${selectedDay.biometric.hrvMs} ms`
-                              : 'paused'}
-                          </strong>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {wearableSensors.steps ? (
-                            <>
-                              <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                                {selectedDay.biometric.steps.toLocaleString()}
-                              </strong>{' '}
-                              steps
-                            </>
-                          ) : (
-                            'Steps paused'
-                          )}
-                        </span>
-                      </div>
-                      {selectedDayTags.length > 0 && (
-                        <span className="wb-m3-eyebrow text-[10px] text-[var(--ink-muted)]">
-                          {selectedDayTags.join(' · ')}
-                        </span>
+                {selectedDay && (
+                  <motion.div
+                    key={`context-${selectedDay.dateKey}`}
+                    initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={effectsSpring}
+                    aria-live="polite"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--ink-secondary)] tabular-nums">
+                      <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                        {selectedDay.fullDateLabel}
+                      </strong>
+                      {selectedDay.count > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {selectedDay.count} {selectedDay.count === 1 ? 'check-in' : 'check-ins'}
+                          </span>
+                        </>
                       )}
-                    </motion.div>
-                  );
-                })()}
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Sleep{' '}
+                        <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                          {wearableSensors.sleep
+                            ? `${selectedDay.biometric.sleepHours.toFixed(1)}h`
+                            : 'paused'}
+                        </strong>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        HRV{' '}
+                        <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                          {wearableSensors.heartRateHrv
+                            ? `${selectedDay.biometric.hrvMs} ms`
+                            : 'paused'}
+                        </strong>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {wearableSensors.steps ? (
+                          <>
+                            <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                              {selectedDay.biometric.steps.toLocaleString()}
+                            </strong>{' '}
+                            steps
+                          </>
+                        ) : (
+                          'Steps paused'
+                        )}
+                      </span>
+                    </div>
+                    {selectedDayTags.length > 0 && (
+                      <span className="wb-m3-eyebrow text-[10px] text-[var(--ink-muted)]">
+                        {selectedDayTags.join(' · ')}
+                      </span>
+                    )}
+                  </motion.div>
+                )}
               </div>
             </section>
           </div>
@@ -922,21 +951,14 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} debounce={120}>
                 <ComposedChart
                   data={chartSeries}
-                  margin={{ top: 10, right: 4, left: 0, bottom: 0 }}
-                  onClick={(state) => {
-                    const idx =
-                      typeof state?.activeTooltipIndex === 'number'
-                        ? state.activeTooltipIndex
-                        : -1;
-                    const item = idx >= 0 ? chartSeries[idx] : undefined;
-                    if (item?.dateKey) handleSelectDay(item.dateKey);
-                  }}
+                  margin={CORR_CHART_MARGIN}
+                  onClick={handleChartClick}
                 >
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="label"
                     interval={xAxisInterval}
-                    tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+                    tick={AXIS_TICK_STYLE}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -948,14 +970,8 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         ? chartDomains.sleepOverlay
                         : chartDomains.stepsOverlay
                     }
-                    tickFormatter={(v: number) =>
-                      corrMetric === 'steps'
-                        ? v >= 1000
-                          ? `${Math.round(v / 1000)}k`
-                          : String(v)
-                        : `${v}h`
-                    }
-                    tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+                    tickFormatter={corrMetric === 'steps' ? formatStepsTick : formatSleepTick}
+                    tick={AXIS_TICK_STYLE}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -963,16 +979,16 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     yAxisId="right"
                     orientation="right"
                     width={24}
-                    domain={[1, 5]}
-                    ticks={[1, 2, 3, 4, 5]}
-                    tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+                    domain={MOOD_DOMAIN}
+                    ticks={MOOD_TICKS}
+                    tick={AXIS_TICK_STYLE}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
                     trigger="hover"
                     isAnimationActive={false}
-                    allowEscapeViewBox={{ x: false, y: false }}
+                    allowEscapeViewBox={TOOLTIP_ALLOW_ESCAPE}
                     wrapperStyle={tooltipWrapperStyle}
                     contentStyle={TRENDS_TOOLTIP_STYLE}
                   />
@@ -982,7 +998,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     name={corrMetric === 'sleep' ? 'Sleep (hrs)' : 'Steps'}
                     fill="var(--q-blue-bg)"
                     stroke="var(--q-blue-solid)"
-                    radius={[6, 6, 0, 0]}
+                    radius={BAR_RADIUS}
                     barSize={rangeDays === 7 ? 24 : 8}
                     isAnimationActive={!settings.reduceMotion}
                   />

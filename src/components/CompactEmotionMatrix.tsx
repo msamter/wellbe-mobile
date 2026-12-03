@@ -193,6 +193,188 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         ? 'wb-emotion-tile-sheet h-full w-full min-h-0 px-3.5 sm:px-5'
         : 'min-h-[44px] px-2.5';
 
+    const tileButton = (
+      <motion.button
+        ref={handleRef}
+        type="button"
+        role="gridcell"
+        data-no-drag-scroll="true"
+        data-selected={isActive ? 'true' : 'false'}
+        data-quadrant={emotion.quadrant}
+        aria-pressed={isActive}
+        aria-label={`${isActive ? 'Selected: ' : ''}${emotion.label}, ${quadrantTitle}`}
+        tabIndex={tabIndex}
+        whileHover={
+          reduceMotion
+            ? undefined
+            : {
+                scale: 1.022,
+                y: -1,
+              }
+        }
+        whileTap={
+          reduceMotion
+            ? undefined
+            : {
+                scale: 0.945,
+                borderRadius: tapRadius,
+              }
+        }
+        animate={{
+          borderRadius: isActive ? activeRadius : restRadius,
+        }}
+        transition={spatialSpring}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectItem(emotion, globalIdx);
+        }}
+        onDragStart={(e) => e.preventDefault()}
+        onKeyDown={(e) => onKeyDownItem(e, globalIdx)}
+        onFocus={() => onFocusItem(globalIdx)}
+        className={`wb-emotion-tile group relative isolate flex w-full min-w-0 select-none touch-manipulation flex-row items-center justify-between gap-2 text-left ${
+          isActive
+            ? 'hover:brightness-[1.03]'
+            : 'hover:brightness-[0.98] dark:hover:brightness-[1.06]'
+        } ${tileSizeClass}`}
+        style={
+          {
+            color: isActive ? qStyle.ink : qStyle.fg,
+            '--tile-border': isActive ? qStyle.solid : qStyle.border,
+            '--tile-border-hover': isActive
+              ? qStyle.solid
+              : `color-mix(in srgb, ${qStyle.solid} 64%, ${qStyle.border})`,
+            '--tile-solid': qStyle.solid,
+            '--tile-emotion-glow': personalGlow,
+            '--tile-hover-glow': `0 6px 16px -6px color-mix(in srgb, ${personalGlow} 42%, transparent)`,
+            boxShadow: isActive
+              ? `0 0 0 1.5px ${qStyle.solid}, 0 6px 18px -4px color-mix(in srgb, ${personalGlow} 60%, transparent)`
+              : undefined,
+          } as React.CSSProperties
+        }
+      >
+        {/* Crisp 280ms Quadrant Border Pulse on every tap */}
+        {isPulsing && !reduceMotion && (
+          <span
+            key={`tile-pulse-${pulseSeq}`}
+            aria-hidden="true"
+            className="wb-emotion-border-pulse"
+            style={{ '--tile-pulse-color': personalGlow } as React.CSSProperties}
+          />
+        )}
+
+        {/* Personal-Color Ambient Glow Halo (identical across Quick & Instant Check-In) */}
+        {isGlowing && !reduceMotion && (
+          <span
+            key={`tile-halo-${glowBurstId}`}
+            aria-hidden="true"
+            className="wb-emotion-tile-halo"
+          />
+        )}
+
+        {/* Quadrant Tonal Surface Fill + Specular Micro-Highlight */}
+        <span
+          aria-hidden="true"
+          className="wb-emotion-tile-fill pointer-events-none absolute inset-0 z-0"
+          style={{
+            backgroundColor: isActive ? qStyle.solid : 'var(--surface-card)',
+            backgroundImage: isActive
+              ? `linear-gradient(180deg, color-mix(in srgb, ${personalGlow} 26%, color-mix(in srgb, var(--palette-near-white) 22%, transparent)) 0%, transparent 100%)`
+              : `linear-gradient(${qStyle.bg}, ${qStyle.bg})`,
+          }}
+        />
+
+        {/* M3 Expressive Personal-Color Radial Wave Burst on Tap */}
+        {isPulsing && !reduceMotion && (
+          <span
+            key={`tile-wave-${pulseSeq}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[2] overflow-hidden"
+            style={{ borderRadius: 'inherit' }}
+          >
+            <motion.span
+              initial={{ scale: 0.25, opacity: 0.55 }}
+              animate={{ scale: 2.1, opacity: 0 }}
+              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 m-auto aspect-square w-full rounded-full"
+              style={{
+                background: isActive
+                  ? `radial-gradient(circle, color-mix(in srgb, var(--palette-near-white) 52%, transparent) 0%, color-mix(in srgb, ${personalGlow} 40%, transparent) 55%, transparent 75%)`
+                  : `radial-gradient(circle, color-mix(in srgb, ${personalGlow} 58%, transparent) 0%, transparent 72%)`,
+              }}
+            />
+          </span>
+        )}
+
+        {patternAssist && (
+          <span
+            aria-hidden="true"
+            className={`wb-emotion-tile-pattern wb-pattern-${emotion.quadrant} pointer-events-none absolute inset-0 z-[1] ${
+              isActive ? 'opacity-[0.07]' : 'opacity-[0.12]'
+            }`}
+          />
+        )}
+
+        <span
+          className={`relative z-10 flex min-w-0 items-center ${
+            isSheet ? 'gap-2.5 sm:gap-3' : 'gap-1.5 sm:gap-2'
+          }`}
+        >
+          <motion.span
+            aria-hidden="true"
+            animate={
+              reduceMotion
+                ? undefined
+                : {
+                    scale: isActive ? 1.12 : 1,
+                  }
+            }
+            transition={spatialSpring}
+            className="wb-emotion-tile-glyph flex shrink-0 items-center justify-center"
+            style={{ color: isActive ? qStyle.ink : qStyle.fg }}
+          >
+            <AffectiveGlyph
+              emotionId={emotion.id}
+              quadrant={emotion.quadrant}
+              size={isInline ? 15 : isSheet ? 20 : 17}
+            />
+          </motion.span>
+          <span
+            className={`wb-emotion-tile-label min-w-0 truncate leading-[1.15] ${
+              isInline
+                ? 'text-[12.5px] sm:text-[13.5px]'
+                : isSheet
+                  ? ''
+                  : 'text-[13px] sm:text-[13.5px]'
+            } ${isActive ? 'font-semibold' : 'font-medium'}`}
+          >
+            {emotion.label}
+          </span>
+        </span>
+
+        <AnimatePresence initial={false}>
+          {isActive && (
+            <motion.span
+              key="check-badge"
+              aria-hidden="true"
+              initial={reduceMotion ? false : { scale: 0, rotate: -26, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              exit={reduceMotion ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
+              transition={spatialSpring}
+              className={`relative z-10 flex shrink-0 items-center justify-center rounded-full ${
+                isSheet ? 'h-5 w-5' : 'h-4 w-4'
+              }`}
+              style={{
+                backgroundColor: qStyle.ink,
+                color: qStyle.solid,
+              }}
+            >
+              <Check className={isSheet ? 'h-3 w-3' : 'h-2.5 w-2.5'} strokeWidth={3} />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </motion.button>
+    );
+
     return (
       <div
         data-quadrant={emotion.quadrant}
@@ -206,196 +388,18 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           isSheet ? 'h-full w-full min-h-0' : 'w-full'
         } ${isGlowing || isPulsing || isAnimating ? 'z-10' : ''}`}
       >
-        <motion.div
-          initial={
-            animateEntrance && !reduceMotion
-              ? { opacity: 0, y: 10, scale: 0.95 }
-              : false
-          }
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={entranceSpring}
-          className={isSheet ? 'h-full w-full min-h-0' : 'w-full'}
-        >
-          <motion.button
-            ref={handleRef}
-            type="button"
-            role="gridcell"
-            data-no-drag-scroll="true"
-            data-selected={isActive ? 'true' : 'false'}
-            data-quadrant={emotion.quadrant}
-            aria-pressed={isActive}
-            aria-label={`${isActive ? 'Selected: ' : ''}${emotion.label}, ${quadrantTitle}`}
-            tabIndex={tabIndex}
-            whileHover={
-              reduceMotion
-                ? undefined
-                : {
-                    scale: 1.022,
-                    y: -1,
-                  }
-            }
-            whileTap={
-              reduceMotion
-                ? undefined
-                : {
-                    scale: 0.945,
-                    borderRadius: tapRadius,
-                  }
-            }
-            animate={{
-              borderRadius: isActive ? activeRadius : restRadius,
-            }}
-            transition={spatialSpring}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectItem(emotion, globalIdx);
-            }}
-            onDragStart={(e) => e.preventDefault()}
-            onKeyDown={(e) => onKeyDownItem(e, globalIdx)}
-            onFocus={() => onFocusItem(globalIdx)}
-            className={`wb-emotion-tile group relative isolate flex w-full min-w-0 select-none touch-manipulation flex-row items-center justify-between gap-2 text-left ${
-              isActive
-                ? 'hover:brightness-[1.03]'
-                : 'hover:brightness-[0.98] dark:hover:brightness-[1.06]'
-            } ${tileSizeClass}`}
-          style={
-            {
-              color: isActive ? qStyle.ink : qStyle.fg,
-              '--tile-border': isActive ? qStyle.solid : qStyle.border,
-              '--tile-border-hover': isActive
-                ? qStyle.solid
-                : `color-mix(in srgb, ${qStyle.solid} 64%, ${qStyle.border})`,
-              '--tile-solid': qStyle.solid,
-              '--tile-emotion-glow': personalGlow,
-              '--tile-hover-glow': `0 6px 16px -6px color-mix(in srgb, ${personalGlow} 42%, transparent)`,
-              boxShadow: isActive
-                ? `0 0 0 1.5px ${qStyle.solid}, 0 6px 18px -4px color-mix(in srgb, ${personalGlow} 60%, transparent)`
-                : undefined,
-            } as React.CSSProperties
-          }
-        >
-          {/* Crisp 280ms Quadrant Border Pulse on every tap */}
-          {isPulsing && !reduceMotion && (
-            <span
-              key={`tile-pulse-${pulseSeq}`}
-              aria-hidden="true"
-              className="wb-emotion-border-pulse"
-              style={{ '--tile-pulse-color': personalGlow } as React.CSSProperties}
-            />
-          )}
-
-          {/* Personal-Color Ambient Glow Halo (identical across Quick & Instant Check-In) */}
-          {isGlowing && !reduceMotion && (
-            <span
-              key={`tile-halo-${glowBurstId}`}
-              aria-hidden="true"
-              className="wb-emotion-tile-halo"
-            />
-          )}
-
-          {/* Quadrant Tonal Surface Fill + Specular Micro-Highlight */}
-          <span
-            aria-hidden="true"
-            className="wb-emotion-tile-fill pointer-events-none absolute inset-0 z-0"
-            style={{
-              backgroundColor: isActive ? qStyle.solid : 'var(--surface-card)',
-              backgroundImage: isActive
-                ? `linear-gradient(180deg, color-mix(in srgb, ${personalGlow} 26%, color-mix(in srgb, var(--palette-near-white) 22%, transparent)) 0%, transparent 100%)`
-                : `linear-gradient(${qStyle.bg}, ${qStyle.bg})`,
-            }}
-          />
-
-          {/* M3 Expressive Personal-Color Radial Wave Burst on Tap */}
-          {isPulsing && !reduceMotion && (
-            <span
-              key={`tile-wave-${pulseSeq}`}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[2] overflow-hidden"
-              style={{ borderRadius: 'inherit' }}
-            >
-              <motion.span
-                initial={{ scale: 0.25, opacity: 0.55 }}
-                animate={{ scale: 2.1, opacity: 0 }}
-                transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-0 m-auto aspect-square w-full rounded-full"
-                style={{
-                  background: isActive
-                    ? `radial-gradient(circle, color-mix(in srgb, var(--palette-near-white) 52%, transparent) 0%, color-mix(in srgb, ${personalGlow} 40%, transparent) 55%, transparent 75%)`
-                    : `radial-gradient(circle, color-mix(in srgb, ${personalGlow} 58%, transparent) 0%, transparent 72%)`,
-                }}
-              />
-            </span>
-          )}
-
-          {patternAssist && (
-            <span
-              aria-hidden="true"
-              className={`wb-emotion-tile-pattern wb-pattern-${emotion.quadrant} pointer-events-none absolute inset-0 z-[1] ${
-                isActive ? 'opacity-[0.07]' : 'opacity-[0.12]'
-              }`}
-            />
-          )}
-
-          <span
-            className={`relative z-10 flex min-w-0 items-center ${
-              isSheet ? 'gap-2.5 sm:gap-3' : 'gap-1.5 sm:gap-2'
-            }`}
+        {animateEntrance && !reduceMotion ? (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={entranceSpring}
+            className={isSheet ? 'h-full w-full min-h-0' : 'w-full'}
           >
-            <motion.span
-              aria-hidden="true"
-              animate={
-                reduceMotion
-                  ? undefined
-                  : {
-                      scale: isActive ? 1.12 : 1,
-                    }
-              }
-              transition={spatialSpring}
-              className="wb-emotion-tile-glyph flex shrink-0 items-center justify-center"
-              style={{ color: isActive ? qStyle.ink : qStyle.fg }}
-            >
-              <AffectiveGlyph
-                emotionId={emotion.id}
-                quadrant={emotion.quadrant}
-                size={isInline ? 15 : isSheet ? 20 : 17}
-              />
-            </motion.span>
-            <span
-              className={`wb-emotion-tile-label min-w-0 truncate leading-[1.15] ${
-                isInline
-                  ? 'text-[12.5px] sm:text-[13.5px]'
-                  : isSheet
-                    ? ''
-                    : 'text-[13px] sm:text-[13.5px]'
-              } ${isActive ? 'font-semibold' : 'font-medium'}`}
-            >
-              {emotion.label}
-            </span>
-          </span>
-
-          <AnimatePresence initial={false}>
-            {isActive && (
-              <motion.span
-                key="check-badge"
-                aria-hidden="true"
-                initial={reduceMotion ? false : { scale: 0, rotate: -26, opacity: 0 }}
-                animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                exit={reduceMotion ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
-                transition={spatialSpring}
-                className={`relative z-10 flex shrink-0 items-center justify-center rounded-full ${
-                  isSheet ? 'h-5 w-5' : 'h-4 w-4'
-                }`}
-                style={{
-                  backgroundColor: qStyle.ink,
-                  color: qStyle.solid,
-                }}
-              >
-                <Check className={isSheet ? 'h-3 w-3' : 'h-2.5 w-2.5'} strokeWidth={3} />
-              </motion.span>
-            )}
-          </AnimatePresence>
-          </motion.button>
-        </motion.div>
+            {tileButton}
+          </motion.div>
+        ) : (
+          tileButton
+        )}
       </div>
     );
   }

@@ -16,7 +16,11 @@ import { AppSettings, AppTab, DailyBiometrics } from '../types/wellbe';
 import { AffectiveGlyph } from './AffectiveGlyphs';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cancelActiveDragScroll, useDragToScroll } from '../hooks/useDragToScroll';
-import { AccessibilityKey, useAccessibility } from '../context/AccessibilityContext';
+import {
+  AccessibilityKey,
+  useAccessibility,
+  useAccessibilityAnnouncement,
+} from '../context/AccessibilityContext';
 import { AccountIdentityBillingTab } from './AccountIdentityBillingTab';
 import { WearablesTab } from './WearablesTab';
 import { HelpSupportTab } from './HelpSupportTab';
@@ -43,6 +47,21 @@ export const SettingsTabHeader: React.FC<SettingsTabHeaderProps> = ({
     <p className="wb-prose mt-0.5 text-xs text-[var(--ink-muted)]">{subtitle}</p>
   </div>
 );
+
+const AccessibilityAnnouncementBanner: React.FC = React.memo(() => {
+  const announcement = useAccessibilityAnnouncement();
+  if (!announcement) return null;
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
+    >
+      {announcement}
+    </p>
+  );
+});
+AccessibilityAnnouncementBanner.displayName = 'AccessibilityAnnouncementBanner';
 
 const SETTINGS_DOCK_ITEMS: Array<{
   id: SettingsTabId;
@@ -1089,15 +1108,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                     </button>
                   </div>
 
-                  {a11y.announcement && (
-                    <p
-                      role="status"
-                      aria-live="polite"
-                      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
-                    >
-                      {a11y.announcement}
-                    </p>
-                  )}
+                  <AccessibilityAnnouncementBanner />
                 </div>
 
                 {/* ============================================================

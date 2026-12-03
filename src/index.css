@@ -2229,18 +2229,6 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] .wb-log-latest-spotl
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
 
-/* Two-part breakdown for Blended Emotions (Emotion A + Emotion B) */
-.wb-emotion-blend-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 11px;
-}
-
-.wb-emotion-blend-part-second {
-  padding-top: 11px;
-  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-}
-
 /* Dark Mode: restrained hairline-led ambient aura (no wide heavy halo) */
 .dark .wb-latest-emotion-card {
   --glow-outer-max: 0.22;
@@ -2341,17 +2329,6 @@ html[data-reading-comfort="true"] .wb-emotion-cue-chip {
   white-space: normal;
   padding: 4px 11px;
   line-height: 1.45;
-}
-
-html[data-reading-comfort="true"] .wb-emotion-blend-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-html[data-reading-comfort="true"] .wb-emotion-blend-part-second {
-  padding-top: 12px;
-  padding-left: 0;
-  border-left: none;
-  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
 }
 
 /* Pressed Quick & Instant Check-In Tile — Brisk Expressive Personal-Color Bloom + Calm 8s Settle */
@@ -3915,12 +3892,45 @@ a[href],
 }
 
 /* 20.6 Micro-Press Compression on Cards & Rows (motion/react fastSpatial owns .wb-emotion-tile transform & shape morph) */
-.wb-emotion-tile {
+/* Pure-CSS Mood Log row glyph morph on hover (eliminates React state re-renders per row hover) */
+.wb-log-row-glyph {
+  border: 1px solid var(--glyph-border);
+  border-radius: 12px;
   transition:
-    color 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 180ms cubic-bezier(0.4, 0, 0.2, 1);
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.wb-log-row-glyph[data-spotlight="true"] {
+  border-color: var(--glyph-border-active);
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--glyph-glow) 52%, transparent);
+}
+
+@media (hover: hover) {
+  .wb-log-row:hover .wb-log-row-glyph {
+    transform: scale(1.07);
+    border-radius: 9999px;
+    border-color: var(--glyph-border-active);
+    box-shadow: 0 0 10px -2px color-mix(in srgb, var(--glyph-glow) 52%, transparent);
+  }
+}
+
+html[data-reduce-motion="true"] .wb-log-row-glyph,
+html[data-reduce-motion="true"] .wb-log-row:hover .wb-log-row-glyph {
+  transform: none;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-reduce-motion="false"]) .wb-log-row-glyph,
+  html:not([data-reduce-motion="false"]) .wb-log-row:hover .wb-log-row-glyph {
+    transform: none;
+    border-radius: 12px;
+    box-shadow: none;
+  }
 }
 
 .wb-routine-card,
@@ -4089,20 +4099,20 @@ html[data-reduce-motion="true"] .wb-settings-pane button:active {
 }
 
 .wb-toast-banner {
-  will-change: transform, opacity;
   animation: wb-toast-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .wb-toast-banner[data-exiting="true"] {
+  will-change: transform, opacity;
   animation: wb-toast-exit 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 html[data-reduce-motion="true"] .wb-toast-banner {
-  will-change: opacity;
   animation: wb-toast-fade-in 80ms ease-out both;
 }
 
 html[data-reduce-motion="true"] .wb-toast-banner[data-exiting="true"] {
+  will-change: opacity;
   animation: wb-toast-fade-out 80ms ease-out forwards;
 }
 

@@ -133,30 +133,42 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       }
 
       lastScrollYRef.current = window.scrollY;
-      let ticking = false;
+      let rafId: number | null = null;
+      let lastVisible = true;
+
+      const updateVisible = (next: boolean) => {
+        if (next === lastVisible) return;
+        lastVisible = next;
+        setScrollVisible(next);
+      };
 
       const onScroll = () => {
-        if (ticking) return;
-        ticking = true;
-        window.requestAnimationFrame(() => {
-          ticking = false;
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
           const currentY = Math.max(0, window.scrollY);
           const prevY = lastScrollYRef.current;
           const delta = currentY - prevY;
 
           if (currentY <= 24) {
-            setScrollVisible(true);
+            updateVisible(true);
           } else if (delta > 6 && currentY > 24) {
-            setScrollVisible(false);
+            updateVisible(false);
           } else if (delta < -4) {
-            setScrollVisible(true);
+            updateVisible(true);
           }
           lastScrollYRef.current = currentY;
         });
       };
 
       window.addEventListener('scroll', onScroll, { passive: true });
-      return () => window.removeEventListener('scroll', onScroll);
+      return () => {
+        window.removeEventListener('scroll', onScroll);
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
     }, [activeTab, quickCheckInOpen, locked]);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {

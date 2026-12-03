@@ -18,7 +18,7 @@ import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { downloadFile, entriesToCsv } from '../utils/analytics';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
+import { getM3Spring } from '../design/m3ExpressiveTokens';
 import {
   ExpressiveButton,
   ExpressiveChip,
@@ -109,7 +109,6 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
     onStartPendingDelete,
     onUndoPendingDelete,
   }) => {
-    const [rowHovered, setRowHovered] = useState(false);
     const qStyle = getQuadrantStyle(entry.quadrant);
     const secondaryQStyle =
       entry.isBlended && entry.secondaryQuadrant
@@ -145,11 +144,6 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
       [reduceMotion, calmMode, waveDelay]
     );
 
-    const glyphHoverSpring = useMemo(
-      () => getM3Spring('fastSpatial', { reduceMotion, calmMode }),
-      [reduceMotion, calmMode]
-    );
-
     return (
       <motion.article
         data-pending-delete={isPendingDelete ? 'true' : 'false'}
@@ -179,8 +173,6 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
             : undefined
         }
         transition={rowWaveSpring}
-        onMouseEnter={() => setRowHovered(true)}
-        onMouseLeave={() => setRowHovered(false)}
         className={`wb-log-row relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-[var(--surface-hover)]/45 sm:px-4 sm:py-3 ${
           isSpotlightActive ? `wb-log-latest-spotlight ${spotlightRadiusClass}` : rowRadiusClass
         }`}
@@ -222,34 +214,26 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
             isPendingDelete ? 'opacity-50' : 'opacity-100'
           }`}
         >
-          {/* RULER Quadrant Icon Box with M3 Expressive squircle morph on hover */}
-          <motion.div
-            animate={
-              reduceMotion
-                ? undefined
-                : {
-                    scale: rowHovered ? 1.07 : 1,
-                    borderRadius: rowHovered ? m3Shapes.pill : '12px',
-                  }
+          {/* RULER Quadrant Icon Box with pure-CSS GPU hover morph (zero React re-renders) */}
+          <div
+            data-spotlight={isSpotlightActive ? 'true' : undefined}
+            className="wb-log-row-glyph flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
+            style={
+              {
+                backgroundColor: qStyle.bg,
+                color: qStyle.fg,
+                '--glyph-border': qStyle.border,
+                '--glyph-border-active': qStyle.solid,
+                '--glyph-glow': personalGlow,
+              } as React.CSSProperties
             }
-            transition={glyphHoverSpring}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
-            style={{
-              backgroundColor: qStyle.bg,
-              color: qStyle.fg,
-              border: `1px solid ${isSpotlightActive || rowHovered ? qStyle.solid : qStyle.border}`,
-              boxShadow:
-                (isSpotlightActive || rowHovered) && !reduceMotion
-                  ? `0 0 10px -2px color-mix(in srgb, ${personalGlow} 52%, transparent)`
-                  : undefined,
-            }}
           >
             <AffectiveGlyph
               emotionId={entry.emotionId}
               quadrant={entry.quadrant}
               size={16}
             />
-          </motion.div>
+          </div>
 
           <div className="min-w-0 flex-1 space-y-0.5">
             {/* Single-Line Inline Header: Emotion · Quadrant · Time */}

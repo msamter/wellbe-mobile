@@ -81,72 +81,74 @@ function getButtonVariantStyles(
  * - Selected state morphs smoothly to 14px squircle with primaryContainer tonal shift
  * - Honors both OS prefers-reduced-motion and WELLBE+ AccessibilityContext (reduceMotion & calmMode)
  */
-export const ExpressiveButton = forwardRef<HTMLButtonElement, ExpressiveButtonProps>(
-  (
-    {
-      variant = 'filled',
-      size = 'md',
-      selected = false,
-      leadingIcon,
-      trailingIcon,
-      children,
-      style,
-      className = '',
-      disabled,
-      onClick,
-      type = 'button',
-      ...rest
-    },
-    ref
-  ) => {
-    const osReduced = useReducedMotion();
-    const { reduceMotion: appReduced, calmMode } = useAccessibility();
-    const reduceMotion = Boolean(osReduced || appReduced);
-    const dims = SIZE_MAP[size];
-    const palette = getButtonVariantStyles(variant, selected);
+export const ExpressiveButton = React.memo(
+  forwardRef<HTMLButtonElement, ExpressiveButtonProps>(
+    (
+      {
+        variant = 'filled',
+        size = 'md',
+        selected = false,
+        leadingIcon,
+        trailingIcon,
+        children,
+        style,
+        className = '',
+        disabled,
+        onClick,
+        type = 'button',
+        ...rest
+      },
+      ref
+    ) => {
+      const osReduced = useReducedMotion();
+      const { reduceMotion: appReduced, calmMode } = useAccessibility();
+      const reduceMotion = Boolean(osReduced || appReduced);
+      const dims = SIZE_MAP[size];
+      const palette = getButtonVariantStyles(variant, selected);
 
-    const spring = reduceMotion
-      ? m3Springs.defaultEffects
-      : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
+      const spring = reduceMotion
+        ? m3Springs.instant
+        : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
 
-    return (
-      <motion.button
-        ref={ref}
-        type={type}
-        disabled={disabled}
-        onClick={onClick}
-        whileHover={disabled || reduceMotion ? undefined : { scale: 1.02 }}
-        whileTap={
-          disabled || reduceMotion
-            ? undefined
-            : {
-                scale: 0.94,
-                borderRadius: size === 'sm' ? '11px' : '15px',
-              }
-        }
-        animate={{
-          borderRadius: selected ? '14px' : m3Shapes.pill,
-        }}
-        transition={spring}
-        className={`inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
-        style={{
-          minHeight: dims.minHeight,
-          paddingLeft: dims.paddingX,
-          paddingRight: dims.paddingX,
-          fontSize: dims.fontSize,
-          gap: dims.gap,
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          ...palette,
-          ...style,
-        }}
-        {...rest}
-      >
-        {leadingIcon && <span className="inline-flex shrink-0">{leadingIcon}</span>}
-        <span>{children}</span>
-        {trailingIcon && <span className="inline-flex shrink-0">{trailingIcon}</span>}
-      </motion.button>
-    );
-  }
+      return (
+        <motion.button
+          ref={ref}
+          type={type}
+          disabled={disabled}
+          onClick={onClick}
+          whileHover={disabled || reduceMotion ? undefined : { scale: 1.02 }}
+          whileTap={
+            disabled || reduceMotion
+              ? undefined
+              : {
+                  scale: 0.94,
+                  borderRadius: size === 'sm' ? '11px' : '15px',
+                }
+          }
+          animate={{
+            borderRadius: selected ? '14px' : m3Shapes.pill,
+          }}
+          transition={spring}
+          className={`inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+          style={{
+            minHeight: dims.minHeight,
+            paddingLeft: dims.paddingX,
+            paddingRight: dims.paddingX,
+            fontSize: dims.fontSize,
+            gap: dims.gap,
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            ...palette,
+            ...style,
+          }}
+          {...rest}
+        >
+          {leadingIcon && <span className="inline-flex shrink-0">{leadingIcon}</span>}
+          <span>{children}</span>
+          {trailingIcon && <span className="inline-flex shrink-0">{trailingIcon}</span>}
+        </motion.button>
+      );
+    }
+  )
 );
 ExpressiveButton.displayName = 'ExpressiveButton';
 
@@ -169,107 +171,106 @@ export interface ExpressiveIconButtonProps
   children: React.ReactNode;
 }
 
-export const ExpressiveIconButton = forwardRef<
-  HTMLButtonElement,
-  ExpressiveIconButtonProps
->(
-  (
-    {
-      variant = 'standard',
-      toggled = false,
-      size = 44,
-      ariaLabel,
-      children,
-      style,
-      className = '',
-      disabled,
-      onClick,
-      type = 'button',
-      ...rest
-    },
-    ref
-  ) => {
-    const osReduced = useReducedMotion();
-    const { reduceMotion: appReduced, calmMode } = useAccessibility();
-    const reduceMotion = Boolean(osReduced || appReduced);
+export const ExpressiveIconButton = React.memo(
+  forwardRef<HTMLButtonElement, ExpressiveIconButtonProps>(
+    (
+      {
+        variant = 'standard',
+        toggled = false,
+        size = 44,
+        ariaLabel,
+        children,
+        style,
+        className = '',
+        disabled,
+        onClick,
+        type = 'button',
+        ...rest
+      },
+      ref
+    ) => {
+      const osReduced = useReducedMotion();
+      const { reduceMotion: appReduced, calmMode } = useAccessibility();
+      const reduceMotion = Boolean(osReduced || appReduced);
 
-    const getColors = (): React.CSSProperties => {
-      if (toggled) {
-        return {
-          backgroundColor: m3SurfaceTokens.primary,
-          color: m3SurfaceTokens.onPrimary,
-          border: '1px solid transparent',
-        };
-      }
-      switch (variant) {
-        case 'filled':
+      const getColors = (): React.CSSProperties => {
+        if (toggled) {
           return {
-            backgroundColor: m3SurfaceTokens.primaryContainer,
-            color: m3SurfaceTokens.onPrimaryContainer,
+            backgroundColor: m3SurfaceTokens.primary,
+            color: m3SurfaceTokens.onPrimary,
             border: '1px solid transparent',
           };
-        case 'tonal':
-          return {
-            backgroundColor: m3SurfaceTokens.surfaceContainerHigh,
-            color: m3SurfaceTokens.onSurface,
-            border: '1px solid transparent',
-          };
-        case 'outlined':
-          return {
-            backgroundColor: m3SurfaceTokens.surfaceContainerLowest,
-            color: m3SurfaceTokens.onSurfaceVariant,
-            border: '1px solid var(--border-hairline)',
-          };
-        case 'standard':
-        default:
-          return {
-            backgroundColor: 'transparent',
-            color: m3SurfaceTokens.onSurfaceVariant,
-            border: '1px solid transparent',
-          };
-      }
-    };
-
-    const palette = getColors();
-    const spring = reduceMotion
-      ? m3Springs.defaultEffects
-      : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
-
-    return (
-      <motion.button
-        ref={ref}
-        type={type}
-        aria-label={ariaLabel}
-        aria-pressed={rest['aria-pressed'] ?? toggled}
-        disabled={disabled}
-        onClick={onClick}
-        whileHover={disabled || reduceMotion ? undefined : { scale: 1.05 }}
-        whileTap={
-          disabled || reduceMotion
-            ? undefined
-            : {
-                scale: 0.9,
-                borderRadius: m3Shapes.squircle,
-              }
         }
-        animate={{
-          borderRadius: toggled ? m3Shapes.squircle : m3Shapes.pill,
-        }}
-        transition={spring}
-        className={`inline-flex shrink-0 select-none items-center justify-center p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
-        style={{
-          width: size,
-          height: size,
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          ...palette,
-          ...style,
-        }}
-        {...rest}
-      >
-        {children}
-      </motion.button>
-    );
-  }
+        switch (variant) {
+          case 'filled':
+            return {
+              backgroundColor: m3SurfaceTokens.primaryContainer,
+              color: m3SurfaceTokens.onPrimaryContainer,
+              border: '1px solid transparent',
+            };
+          case 'tonal':
+            return {
+              backgroundColor: m3SurfaceTokens.surfaceContainerHigh,
+              color: m3SurfaceTokens.onSurface,
+              border: '1px solid transparent',
+            };
+          case 'outlined':
+            return {
+              backgroundColor: m3SurfaceTokens.surfaceContainerLowest,
+              color: m3SurfaceTokens.onSurfaceVariant,
+              border: '1px solid var(--border-hairline)',
+            };
+          case 'standard':
+          default:
+            return {
+              backgroundColor: 'transparent',
+              color: m3SurfaceTokens.onSurfaceVariant,
+              border: '1px solid transparent',
+            };
+        }
+      };
+
+      const palette = getColors();
+      const spring = reduceMotion
+        ? m3Springs.instant
+        : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
+
+      return (
+        <motion.button
+          ref={ref}
+          type={type}
+          aria-label={ariaLabel}
+          aria-pressed={rest['aria-pressed'] ?? toggled}
+          disabled={disabled}
+          onClick={onClick}
+          whileHover={disabled || reduceMotion ? undefined : { scale: 1.05 }}
+          whileTap={
+            disabled || reduceMotion
+              ? undefined
+              : {
+                  scale: 0.9,
+                  borderRadius: m3Shapes.squircle,
+                }
+          }
+          animate={{
+            borderRadius: toggled ? m3Shapes.squircle : m3Shapes.pill,
+          }}
+          transition={spring}
+          className={`inline-flex shrink-0 select-none items-center justify-center p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+          style={{
+            width: size,
+            height: size,
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            ...palette,
+            ...style,
+          }}
+          {...rest}
+        >
+          {children}
+        </motion.button>
+      );
+    }
+  )
 );
 ExpressiveIconButton.displayName = 'ExpressiveIconButton';
 
@@ -293,90 +294,92 @@ export interface ExpressiveChipProps
   style?: React.CSSProperties;
 }
 
-export const ExpressiveChip = forwardRef<HTMLButtonElement, ExpressiveChipProps>(
-  (
-    {
-      label,
-      count,
-      selected = false,
-      onClick,
-      icon,
-      showCheckOnSelect = true,
-      toneStyle,
-      className = '',
-      style,
-      disabled,
-      ...rest
-    },
-    ref
-  ) => {
-    const osReduced = useReducedMotion();
-    const { reduceMotion: appReduced, calmMode } = useAccessibility();
-    const reduceMotion = Boolean(osReduced || appReduced);
+export const ExpressiveChip = React.memo(
+  forwardRef<HTMLButtonElement, ExpressiveChipProps>(
+    (
+      {
+        label,
+        count,
+        selected = false,
+        onClick,
+        icon,
+        showCheckOnSelect = true,
+        toneStyle,
+        className = '',
+        style,
+        disabled,
+        ...rest
+      },
+      ref
+    ) => {
+      const osReduced = useReducedMotion();
+      const { reduceMotion: appReduced, calmMode } = useAccessibility();
+      const reduceMotion = Boolean(osReduced || appReduced);
 
-    const spring = reduceMotion
-      ? m3Springs.defaultEffects
-      : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
+      const spring = reduceMotion
+        ? m3Springs.instant
+        : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
 
-    const defaultPalette: React.CSSProperties = selected
-      ? {
-          backgroundColor: m3SurfaceTokens.primaryContainer,
-          color: m3SurfaceTokens.onPrimaryContainer,
-          border: '1px solid var(--accent-primary)',
-        }
-      : {
-          backgroundColor: m3SurfaceTokens.surfaceContainerLowest,
-          color: m3SurfaceTokens.onSurfaceVariant,
-          border: '1px solid var(--border-hairline)',
-        };
+      const defaultPalette: React.CSSProperties = selected
+        ? {
+            backgroundColor: m3SurfaceTokens.primaryContainer,
+            color: m3SurfaceTokens.onPrimaryContainer,
+            border: '1px solid var(--accent-primary)',
+          }
+        : {
+            backgroundColor: m3SurfaceTokens.surfaceContainerLowest,
+            color: m3SurfaceTokens.onSurfaceVariant,
+            border: '1px solid var(--border-hairline)',
+          };
 
-    return (
-      <motion.button
-        ref={ref}
-        type="button"
-        disabled={disabled}
-        onClick={onClick}
-        aria-pressed={rest['aria-pressed'] ?? selected}
-        whileHover={disabled || reduceMotion ? undefined : { scale: 1.03 }}
-        whileTap={
-          disabled || reduceMotion
-            ? undefined
-            : {
-                scale: 0.92,
-                borderRadius: m3Shapes.selectedChip,
-              }
-        }
-        animate={{
-          borderRadius: selected ? '11px' : m3Shapes.pill,
-        }}
-        transition={spring}
-        className={`inline-flex min-h-[34px] shrink-0 select-none items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold transition-colors tabular-nums disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
-        style={{
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          ...defaultPalette,
-          ...toneStyle,
-          ...style,
-        }}
-        {...rest}
-      >
-        {selected && showCheckOnSelect ? (
-          <motion.span
-            initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={spring}
-            className="inline-flex shrink-0"
-          >
-            <Check size={13} strokeWidth={2.8} aria-hidden="true" />
-          </motion.span>
-        ) : (
-          icon && <span className="inline-flex shrink-0">{icon}</span>
-        )}
-        <span>{label}</span>
-        {typeof count === 'number' && count > 0 && (
-          <span className="opacity-70">{count}</span>
-        )}
-      </motion.button>
-    );
-  }
+      return (
+        <motion.button
+          ref={ref}
+          type="button"
+          disabled={disabled}
+          onClick={onClick}
+          aria-pressed={rest['aria-pressed'] ?? selected}
+          whileHover={disabled || reduceMotion ? undefined : { scale: 1.03 }}
+          whileTap={
+            disabled || reduceMotion
+              ? undefined
+              : {
+                  scale: 0.92,
+                  borderRadius: m3Shapes.selectedChip,
+                }
+          }
+          animate={{
+            borderRadius: selected ? '11px' : m3Shapes.pill,
+          }}
+          transition={spring}
+          className={`inline-flex min-h-[34px] shrink-0 select-none items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold transition-colors tabular-nums disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+          style={{
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            ...defaultPalette,
+            ...toneStyle,
+            ...style,
+          }}
+          {...rest}
+        >
+          {selected && showCheckOnSelect ? (
+            <motion.span
+              initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={spring}
+              className="inline-flex shrink-0"
+            >
+              <Check size={13} strokeWidth={2.8} aria-hidden="true" />
+            </motion.span>
+          ) : (
+            icon && <span className="inline-flex shrink-0">{icon}</span>
+          )}
+          <span>{label}</span>
+          {typeof count === 'number' && count > 0 && (
+            <span className="opacity-70">{count}</span>
+          )}
+        </motion.button>
+      );
+    }
+  )
 );
 ExpressiveChip.displayName = 'ExpressiveChip';

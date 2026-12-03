@@ -40,7 +40,6 @@ export interface AccessibilityContextValue extends AccessibilityPreferences {
   preferences: AccessibilityPreferences;
   activePreset: AccessibilityPresetId | null;
   canRestorePrevious: boolean;
-  announcement: string;
   togglePreference: (key: AccessibilityKey) => void;
   setPreference: (key: AccessibilityKey, value: boolean, customAnnouncement?: string) => void;
   updatePreferences: (patch: Partial<AccessibilityPreferences>, announcementText?: string) => void;
@@ -478,7 +477,6 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       preferences,
       activePreset,
       canRestorePrevious: previousBeforePreset !== null,
-      announcement,
       togglePreference,
       setPreference,
       updatePreferences,
@@ -491,7 +489,6 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       preferences,
       activePreset,
       previousBeforePreset,
-      announcement,
       togglePreference,
       setPreference,
       updatePreferences,
@@ -504,7 +501,9 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <AccessibilityContext.Provider value={value}>
-      {children}
+      <AnnouncementContext.Provider value={announcement}>
+        {children}
+      </AnnouncementContext.Provider>
       {/* Global Screen-Reader Polite Live Region for Instant Accessibility Announcements */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -513,10 +512,16 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
+const AnnouncementContext = createContext<string>('');
+
 export function useAccessibility(): AccessibilityContextValue {
   const ctx = useContext(AccessibilityContext);
   if (!ctx) {
     throw new Error('useAccessibility must be used inside AccessibilityProvider');
   }
   return ctx;
+}
+
+export function useAccessibilityAnnouncement(): string {
+  return useContext(AnnouncementContext);
 }

@@ -481,6 +481,7 @@ export function useGlobalDragToScroll({
       isDragging = false;
       lockedAxis = null;
       activeCarousel = null;
+      targets = { vertical: null, horizontal: null, carousel: null };
 
       stopMoveRaf();
       detachActiveListeners();

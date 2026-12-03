@@ -902,11 +902,11 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                   aria-valuemax={100}
                 >
                   <div
-                    className="h-full rounded-full"
+                    className="h-full w-full origin-left rounded-full"
                     style={{
-                      width: `${Math.round(
-                        (checkedGrounding.length / Math.max(1, current.steps.length)) * 100
-                      )}%`,
+                      transform: `scaleX(${
+                        checkedGrounding.length / Math.max(1, current.steps.length)
+                      })`,
                       backgroundColor: 'var(--q-green-solid)',
                     }}
                   />
