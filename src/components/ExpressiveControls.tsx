@@ -142,9 +142,17 @@ export const ExpressiveButton = React.memo(
           }}
           {...rest}
         >
-          {leadingIcon && <span className="inline-flex shrink-0">{leadingIcon}</span>}
+          {leadingIcon && (
+            <span aria-hidden="true" className="inline-flex shrink-0">
+              {leadingIcon}
+            </span>
+          )}
           <span>{children}</span>
-          {trailingIcon && <span className="inline-flex shrink-0">{trailingIcon}</span>}
+          {trailingIcon && (
+            <span aria-hidden="true" className="inline-flex shrink-0">
+              {trailingIcon}
+            </span>
+          )}
         </motion.button>
       );
     }
@@ -371,7 +379,11 @@ export const ExpressiveChip = React.memo(
               <Check size={13} strokeWidth={2.8} aria-hidden="true" />
             </motion.span>
           ) : (
-            icon && <span className="inline-flex shrink-0">{icon}</span>
+            icon && (
+              <span aria-hidden="true" className="inline-flex shrink-0">
+                {icon}
+              </span>
+            )
           )}
           <span>{label}</span>
           {typeof count === 'number' && count > 0 && (

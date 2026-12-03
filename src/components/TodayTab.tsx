@@ -309,20 +309,21 @@ const QuickResetDeckCarousel: React.FC<QuickResetDeckCarouselProps> = React.memo
               {/* Accessible step indicators with 44px vertical touch target */}
               <div
                 className="flex items-center"
-                role="tablist"
+                role="group"
                 aria-label="Quick reset deck slides"
               >
                 {TODAY_RESET_DECK.map((p, idx) => (
                   <button
                     key={p.id}
                     type="button"
-                    role="tab"
-                    aria-selected={idx === safeDeckIndex}
+                    data-no-drag-scroll="true"
+                    aria-pressed={idx === safeDeckIndex}
                     aria-label={`Protocol ${idx + 1}: ${p.shortTitle}`}
                     onClick={() => setDeckIndex(idx)}
                     className="flex min-h-[44px] min-w-[28px] items-center justify-center rounded-lg"
                   >
                     <span
+                      aria-hidden="true"
                       className="block h-2 rounded-full transition-transform duration-150"
                       style={{
                         width: idx === safeDeckIndex ? '16px' : '7px',

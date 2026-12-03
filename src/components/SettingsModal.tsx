@@ -90,8 +90,7 @@ const AccessibilityAnnouncementBanner: React.FC = React.memo(() => {
   if (!announcement) return null;
   return (
     <p
-      role="status"
-      aria-live="polite"
+      aria-hidden="true"
       className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
     >
       {announcement}

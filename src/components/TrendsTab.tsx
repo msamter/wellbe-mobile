@@ -671,7 +671,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                 <div ref={dayStripRef} className="scroll-fade-x overflow-x-auto pb-1 pt-0.5">
                   <div
                     className="grid min-w-[332px] grid-cols-7 gap-1.5 px-0.5 sm:min-w-0 sm:gap-2"
-                    role="tablist"
+                    role="group"
                     aria-label="Select day to inspect across Trends charts"
                   >
                     {analytics.last7Series.map((day) => {
@@ -680,8 +680,8 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         <motion.button
                           key={day.dateKey}
                           type="button"
-                          role="tab"
-                          aria-selected={active}
+                          aria-pressed={active}
+                          data-no-drag-scroll="true"
                           onClick={() => handleSelectDay(day.dateKey)}
                           whileHover={reduceMotion ? undefined : { scale: 1.04 }}
                           whileTap={

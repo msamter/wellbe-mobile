@@ -197,7 +197,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
       <motion.button
         ref={handleRef}
         type="button"
-        role="gridcell"
+        role={isSheet ? undefined : 'gridcell'}
         data-no-drag-scroll="true"
         data-selected={isActive ? 'true' : 'false'}
         data-quadrant={emotion.quadrant}
@@ -688,7 +688,7 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
       return (
         <div
           ref={gridRef}
-          role="grid"
+          role="group"
           aria-label={ariaLabel}
           className={`wb-emotion-matrix-sheet ${className}`}
         >

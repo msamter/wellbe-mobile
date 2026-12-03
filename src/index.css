@@ -43,6 +43,7 @@
   --surface-hover: #E7E4DC;
   --surface-elevated: var(--palette-near-white);
   --scrim-bg: rgba(9, 0, 26, 0.48);
+  --settings-scrim-bg: var(--palette-near-black);
 
   /* Typography & Hairlines — WCAG AA/AAA Verified */
   --ink-primary: #161916;
@@ -50,6 +51,8 @@
   --ink-muted: #555D56;
   --border-hairline: rgba(22, 25, 22, 0.11);
   --border-strong: rgba(22, 25, 22, 0.24);
+  --border-hover: rgba(26, 0, 77, 0.16);
+  --border-active: rgba(26, 0, 77, 0.2);
 
   /* 10% Brand, Highlight & Biometric Accents */
   --accent-primary: #1B544A;
@@ -92,6 +95,7 @@
   --bento-pill-accent-border: rgba(58, 0, 229, 0.28);
   --bento-pill-accent-fg: var(--palette-electric-indigo);
   --support-banner-bg: color-mix(in srgb, var(--palette-soft-lavender) 18%, var(--palette-near-white));
+  --support-banner-solid-bg: var(--surface-card);
   --support-banner-border: rgba(58, 0, 229, 0.24);
   --support-banner-icon-bg: color-mix(in srgb, var(--palette-soft-lavender) 38%, var(--palette-near-white));
   --support-banner-icon-fg: var(--palette-deep-plum);
@@ -191,6 +195,8 @@
   --ink-muted: #9BA89F;
   --border-hairline: rgba(254, 254, 254, 0.08);
   --border-strong: rgba(254, 254, 254, 0.16);
+  --border-hover: rgba(254, 254, 254, 0.16);
+  --border-active: rgba(254, 254, 254, 0.16);
 
   --accent-primary: #5EC7A7;
   --accent-primary-hover: #73D4B7;
@@ -232,6 +238,7 @@
   --bento-pill-accent-border: rgba(191, 178, 255, 0.32);
   --bento-pill-accent-fg: var(--palette-soft-lavender);
   --support-banner-bg: linear-gradient(155deg, rgba(58, 0, 229, 0.20) 0%, rgba(26, 0, 77, 0.50) 100%);
+  --support-banner-solid-bg: #1B1530;
   --support-banner-border: rgba(191, 178, 255, 0.28);
   --support-banner-icon-bg: rgba(191, 178, 255, 0.16);
   --support-banner-icon-fg: var(--palette-soft-lavender);
@@ -334,7 +341,8 @@ html[data-calm-mode="true"] {
   --bio-mint: #2D685A;
   --q-yellow-bg: #F6F2E8;
   --q-yellow-fg: #584010;
-  --q-yellow-solid: #9A7830;
+  --q-yellow-solid: #7C5C14;
+  --q-yellow-ink: var(--palette-near-white);
   --q-green-bg: #EBF1ED;
   --q-green-fg: #1D4A36;
   --q-green-solid: #376E57;
@@ -417,6 +425,8 @@ html[data-high-contrast="true"],
 html[data-calm-mode="true"][data-high-contrast="true"] {
   --border-hairline: rgba(9, 0, 26, 0.56);
   --border-strong: rgba(9, 0, 26, 0.9);
+  --border-hover: var(--border-hairline);
+  --border-active: var(--border-hairline);
   --ink-primary: var(--palette-near-black);
   --ink-secondary: #120D1F;
   --ink-muted: #241F33;
@@ -499,6 +509,7 @@ html[data-calm-mode="true"][data-high-contrast="true"] {
   --q-balanced-bg: #ECEEE9;
   --q-balanced-fg: #141715;
   --q-balanced-border: #404742;
+  --q-balanced-solid: #404742;
   --q-balanced-ink: var(--palette-near-white);
   --chart-grid: rgba(9, 0, 26, 0.28);
   --chart-axis: var(--palette-near-black);
@@ -508,6 +519,8 @@ html.dark[data-high-contrast="true"],
 html.dark[data-calm-mode="true"][data-high-contrast="true"] {
   --border-hairline: rgba(254, 254, 254, 0.56);
   --border-strong: rgba(254, 254, 254, 0.92);
+  --border-hover: var(--border-hairline);
+  --border-active: var(--border-hairline);
   --ink-primary: var(--palette-near-white);
   --ink-secondary: #EFF0F7;
   --ink-muted: #D8DBE8;
@@ -552,6 +565,7 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] {
   --bento-pill-border: rgba(254, 254, 254, 0.72);
   --bento-pill-fg: var(--palette-near-white);
   --support-banner-bg: #1A1033;
+  --support-banner-solid-bg: #1A1033;
   --support-banner-border: var(--palette-soft-lavender);
   --support-banner-icon-bg: var(--palette-soft-lavender);
   --support-banner-icon-fg: var(--palette-near-black);
@@ -590,6 +604,7 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] {
   --q-balanced-bg: #201B30;
   --q-balanced-fg: #F4F3FA;
   --q-balanced-border: #B7B2CC;
+  --q-balanced-solid: #B7B2CC;
   --q-balanced-ink: var(--palette-near-black);
   --chart-grid: rgba(254, 254, 254, 0.3);
   --chart-axis: var(--palette-near-white);
@@ -1338,7 +1353,7 @@ html[data-high-contrast="true"] .wb-support-grounding {
 }
 
 html.dark[data-reduce-transparency="true"] .wb-support-grounding {
-  background: #1B1530;
+  background: var(--support-banner-solid-bg);
 }
 
 /* ==========================================================================
@@ -3695,7 +3710,7 @@ header[data-top-utility-bar="true"][data-overlay-open="true"] {
 
 /* Deep dark-black scrim behind Settings drawer that smoothly fades 0 -> 1 on open and 1 -> 0 on close to reveal the live underlying app screen */
 .wb-settings-scrim {
-  background-color: #000000;
+  background-color: var(--settings-scrim-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   isolation: isolate;
@@ -3972,27 +3987,23 @@ html.dark[data-reduce-transparency="true"] .wb-bento-card {
 @media (hover: hover) {
   .wb-surface:hover,
   .wb-bento-card:hover {
-    border-color: rgba(26, 0, 77, 0.16);
+    border-color: var(--border-hover);
   }
 
-  .dark .wb-surface:hover,
-  .dark .wb-bento-card:hover,
   .dark button.border-\[var\(--border-hairline\)\]:not(.wb-emotion-tile):hover,
   .dark .wb-dock-tile:hover {
-    border-color: rgba(254, 254, 254, 0.16);
+    border-color: var(--border-hover);
   }
 }
 
 .wb-surface:active,
 .wb-bento-card:active {
-  border-color: rgba(26, 0, 77, 0.2);
+  border-color: var(--border-active);
 }
 
-.dark .wb-surface:active,
-.dark .wb-bento-card:active,
 .dark button.border-\[var\(--border-hairline\)\]:not(.wb-emotion-tile):active,
 .dark .wb-dock-tile:active {
-  border-color: rgba(254, 254, 254, 0.16);
+  border-color: var(--border-active);
 }
 
 html[data-high-contrast="true"] .wb-surface:hover,
@@ -4000,6 +4011,75 @@ html[data-high-contrast="true"] .wb-surface:active,
 html[data-high-contrast="true"] .wb-bento-card:hover,
 html[data-high-contrast="true"] .wb-bento-card:active {
   border-color: var(--border-hairline);
+}
+
+/* ==========================================================================
+   20.85 Material 3 Expressive Typography Scale (Roboto Flex optical sizing)
+   - Layered inside @layer components so Tailwind utility classes (e.g., text-[10px])
+     continue to take precedence cleanly in Tailwind CSS v4.
+   ========================================================================== */
+@layer components {
+  .wb-m3-display {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+
+  .wb-m3-headline {
+    font-family: var(--font-sans);
+    font-weight: 650;
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+    font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+
+  .wb-m3-eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .wb-m3-metric {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .wb-m3-label-strong {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+
+  .wb-m3-pullquote {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    line-height: 1.38;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+  }
+}
+
+html[data-reading-comfort="true"] .wb-m3-eyebrow {
+  letter-spacing: 0.05em;
+  text-transform: none;
+  font-size: 0.75rem;
+}
+
+html[data-reading-comfort="true"] .wb-m3-pullquote {
+  line-height: 1.6;
+  letter-spacing: 0.015em;
+  max-width: 60ch;
 }
 
 /* 20.9 Crisp SVG & Chart Strokes (geometricPrecision across 1x & HiDPI screens) */
