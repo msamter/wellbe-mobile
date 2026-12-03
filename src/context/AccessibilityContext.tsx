@@ -293,9 +293,13 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     reduceMotion: boolean;
     highContrast: boolean;
   }>(() => initialRef.current!.userOverrides);
+  const userOverridesRef = useRef(userOverrides);
+  userOverridesRef.current = userOverrides;
 
-  const [previousBeforePreset, setPreviousBeforePreset] =
-    useState<AccessibilityPreferences | null>(null);
+  const [previousBeforePreset, setPreviousBeforePreset] = useState<{
+    prefs: AccessibilityPreferences;
+    userOverrides: { reduceMotion: boolean; highContrast: boolean };
+  } | null>(null);
   const [activePreset, setActivePreset] = useState<AccessibilityPresetId | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const announceSeqRef = useRef(0);
@@ -404,8 +408,11 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const applyPreset = useCallback(
     (preset: AccessibilityPresetId) => {
-      // Preserve the user's pre-preset baseline cleanly outside the preferences state updater
-      const snapshot = { ...preferencesRef.current };
+      // Preserve the user's pre-preset baseline (including OS override flags) cleanly outside state updaters
+      const snapshot = {
+        prefs: { ...preferencesRef.current },
+        userOverrides: { ...userOverridesRef.current },
+      };
       setPreviousBeforePreset((existing) => existing ?? snapshot);
 
       setPreferences((current) => {
@@ -449,7 +456,8 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const restorePreviousSettings = useCallback(() => {
     if (!previousBeforePreset) return;
-    setPreferences(previousBeforePreset);
+    setPreferences(previousBeforePreset.prefs);
+    setUserOverrides(previousBeforePreset.userOverrides);
     setPreviousBeforePreset(null);
     setActivePreset(null);
     announce('Previous accessibility settings restored.');

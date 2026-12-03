@@ -153,20 +153,24 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
         onRequestUnmuteSession();
         setIsMuted(false);
         setMusicEnabled(true);
-        const engine = getOrCreateEngine();
-        void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-          if (isMountedRef.current) setNeedsTapToUnlock(!started);
-        });
+        if (sessionRunning) {
+          const engine = getOrCreateEngine();
+          void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
+            if (isMountedRef.current) setNeedsTapToUnlock(!started);
+          });
+        }
         return;
       }
 
       if (needsTapToUnlock) {
         setIsMuted(false);
         setMusicEnabled(true);
-        const engine = getOrCreateEngine();
-        void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-          if (isMountedRef.current) setNeedsTapToUnlock(!started);
-        });
+        if (sessionRunning) {
+          const engine = getOrCreateEngine();
+          void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
+            if (isMountedRef.current) setNeedsTapToUnlock(!started);
+          });
+        }
         return;
       }
 
@@ -176,10 +180,12 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
         const nextVol = volume === 0 ? 45 : volume;
         if (volume === 0) setVolume(nextVol);
         if (isMuted) setIsMuted(false);
-        const engine = getOrCreateEngine();
-        void engine.start(nextVol / 100, false).then((started) => {
-          if (isMountedRef.current) setNeedsTapToUnlock(!started);
-        });
+        if (sessionRunning) {
+          const engine = getOrCreateEngine();
+          void engine.start(nextVol / 100, false).then((started) => {
+            if (isMountedRef.current) setNeedsTapToUnlock(!started);
+          });
+        }
       } else {
         engineRef.current?.pause();
       }
@@ -188,6 +194,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       onRequestUnmuteSession,
       needsTapToUnlock,
       musicEnabled,
+      sessionRunning,
       volume,
       isMuted,
       getOrCreateEngine,
@@ -198,10 +205,12 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
         onRequestUnmuteSession();
         setIsMuted(false);
         setMusicEnabled(true);
-        const engine = getOrCreateEngine();
-        void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-          if (isMountedRef.current) setNeedsTapToUnlock(!started);
-        });
+        if (sessionRunning) {
+          const engine = getOrCreateEngine();
+          void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
+            if (isMountedRef.current) setNeedsTapToUnlock(!started);
+          });
+        }
         return;
       }
 
@@ -220,6 +229,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       onRequestUnmuteSession,
       isMuted,
       needsTapToUnlock,
+      sessionRunning,
       shouldPlay,
       volume,
       getOrCreateEngine,
@@ -250,7 +260,9 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
         ? 'Tap Play to start'
         : mutedByQuietMode || isMuted || volume === 0
           ? 'Muted'
-          : 'Paused';
+          : musicEnabled && !sessionRunning
+            ? 'Paused with timer'
+            : 'Paused';
 
     return (
       <div
@@ -411,6 +423,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     setGratitudeNote('');
     setGratitudeError('');
     setGratitudeSaved(false);
+    setVoiceNotice('');
     setIsRunning(current.type !== 'gratitude');
   }, [current]);
 
@@ -425,11 +438,13 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
   useEffect(() => {
     if (!isRunning || current.type === 'gratitude') return;
     startTimestampRef.current = Date.now();
+    let completedInEffect = false;
 
     const interval = window.setInterval(() => {
       const totalMs = accumulatedMsRef.current + (Date.now() - startTimestampRef.current);
       const nextElapsed = Math.floor(totalMs / 1000);
       if (nextElapsed >= totalSeconds) {
+        completedInEffect = true;
         accumulatedMsRef.current = totalSeconds * 1000;
         setElapsedSec((prev) => (prev === totalSeconds ? prev : totalSeconds));
         setIsRunning(false);
@@ -439,7 +454,12 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     }, 250);
 
     return () => {
-      accumulatedMsRef.current += Date.now() - startTimestampRef.current;
+      if (!completedInEffect) {
+        accumulatedMsRef.current = Math.min(
+          totalSeconds * 1000,
+          accumulatedMsRef.current + (Date.now() - startTimestampRef.current)
+        );
+      }
       window.clearInterval(interval);
     };
   }, [isRunning, current.type, totalSeconds]);
@@ -565,6 +585,19 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     startTimestampRef.current = Date.now();
     setElapsedSec(0);
     setIsRunning(true);
+  };
+
+  const handleToggleTimer = () => {
+    if (!isRunning && secondsLeft === 0) {
+      handleResetTimer();
+      return;
+    }
+    setIsRunning((r) => !r);
+  };
+
+  const handleSkipStep = () => {
+    stopCalmVoice();
+    setStepIdx((i) => i + 1);
   };
 
   const handleFinishOrNext = () => {
@@ -933,13 +966,13 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsRunning((r) => !r)}
+                    onClick={handleToggleTimer}
                     className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl"
                     style={{
                       backgroundColor: 'var(--accent-primary)',
                       color: 'var(--accent-primary-ink)',
                     }}
-                    aria-label={isRunning ? 'Pause timer' : 'Resume timer'}
+                    aria-label={isRunning ? 'Pause timer' : secondsLeft === 0 ? 'Restart timer' : 'Resume timer'}
                   >
                     {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                   </button>
@@ -1018,11 +1051,11 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setIsRunning((r) => !r)}
+                onClick={handleToggleTimer}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
               >
                 {isRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                <span>{isRunning ? 'Pause' : 'Resume'}</span>
+                <span>{isRunning ? 'Pause' : secondsLeft === 0 ? 'Restart' : 'Resume'}</span>
               </button>
               <button
                 type="button"
@@ -1038,7 +1071,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
               {!isLast && (
                 <button
                   type="button"
-                  onClick={() => setStepIdx((i) => i + 1)}
+                  onClick={handleSkipStep}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 >
                   <SkipForward className="h-3.5 w-3.5" />

@@ -66,10 +66,19 @@
 
           Object.keys(flags).forEach(function (key) {
             var val = flags[key];
+            if (key === 'reduce-motion') {
+              if (val) {
+                root.setAttribute('data-reduce-motion', 'true');
+                root.classList.add('reduce-motion');
+              } else if (hasMotionOv) {
+                root.setAttribute('data-reduce-motion', 'false');
+              }
+              return;
+            }
             root.setAttribute('data-' + key, String(val));
             if (val) root.classList.add(key);
           });
-          if (!flags['reduce-motion']) root.classList.add('allow-motion');
+          if (!flags['reduce-motion'] && hasMotionOv) root.classList.add('allow-motion');
         } catch (e) {}
       })();
     </script>

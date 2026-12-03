@@ -53,6 +53,7 @@ import type { SettingsTabId } from './components/SettingsModal';
 import { ExpandingCapsuleDock } from './components/ExpandingCapsuleDock';
 import { ExpressiveTabSkeleton } from './components/ExpressiveLoaders';
 import { ExpressiveButton, ExpressiveIconButton } from './components/ExpressiveControls';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const RoutinesTab = lazy(() =>
   import('./components/RoutinesTab').then((m) => ({ default: m.RoutinesTab }))
@@ -524,6 +525,14 @@ export default function App() {
 
   useEffect(() => {
     const flushNow = () => {
+      if (entriesWriteHandleRef.current !== null) {
+        if (typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(entriesWriteHandleRef.current);
+        } else {
+          window.clearTimeout(entriesWriteHandleRef.current);
+        }
+        entriesWriteHandleRef.current = null;
+      }
       if (pendingEntriesFlushRef.current !== null) {
         const snapshot = pendingEntriesFlushRef.current;
         pendingEntriesFlushRef.current = null;
@@ -1483,24 +1492,26 @@ export default function App() {
               aria-hidden={activeTab !== 'routines' || undefined}
               className={activeTab !== 'routines' ? 'pointer-events-none' : undefined}
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="routines" />}>
-                <RoutinesTab
-                  routines={routines}
-                  entries={entries}
-                  latestEntry={latestEntry}
-                  resetDurationMin={resetDurationMin}
-                  hasCustomResetDuration={hasCustomResetDuration}
-                  onChangeResetDuration={handleChangeResetDuration}
-                  onOpenNewRoutine={handleOpenNewRoutine}
-                  onEditRoutine={handleEditRoutine}
-                  onDeleteRoutine={handleDeleteRoutine}
-                  onToggleRoutine={handleToggleRoutine}
-                  onRunSequence={handleRunSequence}
-                  onLaunchProtocol={handleLaunchProtocol}
-                  onLaunchPanicAnchor={handleLaunchPanicAnchor}
-                  onSaveGratitude={handleSaveGratitude}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="Routines" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="routines" />}>
+                  <RoutinesTab
+                    routines={routines}
+                    entries={entries}
+                    latestEntry={latestEntry}
+                    resetDurationMin={resetDurationMin}
+                    hasCustomResetDuration={hasCustomResetDuration}
+                    onChangeResetDuration={handleChangeResetDuration}
+                    onOpenNewRoutine={handleOpenNewRoutine}
+                    onEditRoutine={handleEditRoutine}
+                    onDeleteRoutine={handleDeleteRoutine}
+                    onToggleRoutine={handleToggleRoutine}
+                    onRunSequence={handleRunSequence}
+                    onLaunchProtocol={handleLaunchProtocol}
+                    onLaunchPanicAnchor={handleLaunchPanicAnchor}
+                    onSaveGratitude={handleSaveGratitude}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
@@ -1515,18 +1526,20 @@ export default function App() {
               aria-hidden={activeTab !== 'log' || undefined}
               className={activeTab !== 'log' ? 'pointer-events-none' : undefined}
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="log" />}>
-                <LogTab
-                  isActive={activeTab === 'log'}
-                  entries={entries}
-                  settings={effectiveSettings}
-                  onDeleteEntry={handleDeleteEntry}
-                  onClearAll={handleClearAllEntries}
-                  onResetDemoData={handleResetDemoData}
-                  onOpenQuickCheckIn={handleOpenQuickSheet}
-                  onNotify={showToast}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="Mood Log" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="log" />}>
+                  <LogTab
+                    isActive={activeTab === 'log'}
+                    entries={entries}
+                    settings={effectiveSettings}
+                    onDeleteEntry={handleDeleteEntry}
+                    onClearAll={handleClearAllEntries}
+                    onResetDemoData={handleResetDemoData}
+                    onOpenQuickCheckIn={handleOpenQuickSheet}
+                    onNotify={showToast}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
@@ -1541,19 +1554,21 @@ export default function App() {
               aria-hidden={activeTab !== 'trends' || undefined}
               className={activeTab !== 'trends' ? 'pointer-events-none' : undefined}
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="trends" />}>
-                <TrendsTab
-                  isActive={activeTab === 'trends'}
-                  analytics={analytics}
-                  rangeDays={rangeDays}
-                  settings={effectiveSettings}
-                  wearableSensors={wearables.sensors}
-                  onChangeRange={setRangeDays}
-                  onOpenTherapistSummary={handleOpenTherapistSummary}
-                  onOpenWearableSettings={handleOpenWearableSettings}
-                  onLaunchBreathingReset={handleLaunchBreathingReset}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="Trends" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="trends" />}>
+                  <TrendsTab
+                    isActive={activeTab === 'trends'}
+                    analytics={analytics}
+                    rangeDays={rangeDays}
+                    settings={effectiveSettings}
+                    wearableSensors={wearables.sensors}
+                    onChangeRange={setRangeDays}
+                    onOpenTherapistSummary={handleOpenTherapistSummary}
+                    onOpenWearableSettings={handleOpenWearableSettings}
+                    onLaunchBreathingReset={handleLaunchBreathingReset}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
@@ -1572,19 +1587,21 @@ export default function App() {
                   : 'pointer-events-none'
               }
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="coach" />}>
-                <CoachTab
-                  isActive={activeTab === 'coach'}
-                  messages={coachMessages}
-                  analytics={analytics7D}
-                  entries={entries}
-                  settings={effectiveSettings}
-                  onAddMessage={handleAddCoachMessage}
-                  onClearChat={handleClearCoach}
-                  onLaunchProtocol={handleLaunchProtocol}
-                  onOpenTherapistSummary={handleOpenTherapistSummary}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="WELLBE+ Coach" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="coach" />}>
+                  <CoachTab
+                    isActive={activeTab === 'coach'}
+                    messages={coachMessages}
+                    analytics={analytics7D}
+                    entries={entries}
+                    settings={effectiveSettings}
+                    onAddMessage={handleAddCoachMessage}
+                    onClearChat={handleClearCoach}
+                    onLaunchProtocol={handleLaunchProtocol}
+                    onOpenTherapistSummary={handleOpenTherapistSummary}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
         </div>

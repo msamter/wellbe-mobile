@@ -205,64 +205,78 @@ export class SoothingAmbientEngine {
     const AudioCtx = getAudioContextConstructor();
     if (!AudioCtx) return null;
 
-    const ctx = new AudioCtx();
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioCtx();
+    } catch {
+      return null;
+    }
 
-    const dryBus = ctx.createGain();
-    dryBus.gain.value = 0.78;
+    try {
+      const dryBus = ctx.createGain();
+      dryBus.gain.value = 0.78;
 
-    const reverbSend = ctx.createGain();
-    reverbSend.gain.value = 0.52;
+      const reverbSend = ctx.createGain();
+      reverbSend.gain.value = 0.52;
 
-    const convolver = ctx.createConvolver();
-    convolver.buffer = createWarmHallImpulse(ctx, 3.5);
+      const convolver = ctx.createConvolver();
+      convolver.buffer = createWarmHallImpulse(ctx, 3.5);
 
-    const warmFilter = ctx.createBiquadFilter();
-    warmFilter.type = 'lowpass';
-    warmFilter.frequency.value = 2750;
-    warmFilter.Q.value = 0.55;
+      const warmFilter = ctx.createBiquadFilter();
+      warmFilter.type = 'lowpass';
+      warmFilter.frequency.value = 2750;
+      warmFilter.Q.value = 0.55;
 
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -18;
-    compressor.knee.value = 24;
-    compressor.ratio.value = 3;
-    compressor.attack.value = 0.03;
-    compressor.release.value = 0.35;
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 24;
+      compressor.ratio.value = 3;
+      compressor.attack.value = 0.03;
+      compressor.release.value = 0.35;
 
-    const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
 
-    // Subtle warm acoustic room air bed (adds organic calm without hiss)
-    const airFilter = ctx.createBiquadFilter();
-    airFilter.type = 'lowpass';
-    airFilter.frequency.value = 380;
-    airFilter.Q.value = 0.4;
+      // Subtle warm acoustic room air bed (adds organic calm without hiss)
+      const airFilter = ctx.createBiquadFilter();
+      airFilter.type = 'lowpass';
+      airFilter.frequency.value = 380;
+      airFilter.Q.value = 0.4;
 
-    const airGain = ctx.createGain();
-    airGain.gain.value = 0.038;
+      const airGain = ctx.createGain();
+      airGain.gain.value = 0.038;
 
-    const airSource = ctx.createBufferSource();
-    airSource.buffer = createRoomAirBuffer(ctx, 4.2);
-    airSource.loop = true;
-    airSource.connect(airFilter);
-    airFilter.connect(airGain);
-    airGain.connect(dryBus);
-    airSource.start();
+      const airSource = ctx.createBufferSource();
+      airSource.buffer = createRoomAirBuffer(ctx, 4.2);
+      airSource.loop = true;
+      airSource.connect(airFilter);
+      airFilter.connect(airGain);
+      airGain.connect(dryBus);
+      airSource.start();
 
-    dryBus.connect(warmFilter);
-    reverbSend.connect(convolver);
-    convolver.connect(warmFilter);
+      dryBus.connect(warmFilter);
+      reverbSend.connect(convolver);
+      convolver.connect(warmFilter);
 
-    warmFilter.connect(compressor);
-    compressor.connect(masterGain);
-    masterGain.connect(ctx.destination);
+      warmFilter.connect(compressor);
+      compressor.connect(masterGain);
+      masterGain.connect(ctx.destination);
 
-    this.ctx = ctx;
-    this.dryBus = dryBus;
-    this.reverbBus = reverbSend;
-    this.masterGain = masterGain;
-    this.airSource = airSource;
+      this.ctx = ctx;
+      this.dryBus = dryBus;
+      this.reverbBus = reverbSend;
+      this.masterGain = masterGain;
+      this.airSource = airSource;
 
-    return ctx;
+      return ctx;
+    } catch {
+      try {
+        void ctx.close();
+      } catch {
+        // Ignore close failure on partial graph setup
+      }
+      return null;
+    }
   }
 
   /** Schedule one lush, slowly breathing pad chord voice */
@@ -321,6 +335,20 @@ export class SoothingAmbientEngine {
       env.connect(dry);
       env.connect(wet);
     }
+
+    oscA.onended = () => {
+      try {
+        oscA.disconnect();
+        oscB.disconnect();
+        mixA.disconnect();
+        mixB.disconnect();
+        filter.disconnect();
+        env.disconnect();
+        panner?.disconnect();
+      } catch {
+        // Ignore already-disconnected audio nodes
+      }
+    };
 
     oscA.start(startTime);
     oscB.start(startTime);
@@ -404,6 +432,24 @@ export class SoothingAmbientEngine {
     drySend.connect(dry);
     wetSend.connect(wet);
 
+    fundamental.onended = () => {
+      try {
+        fundamental.disconnect();
+        overtone2.disconnect();
+        overtone3.disconnect();
+        g1.disconnect();
+        g2.disconnect();
+        g3.disconnect();
+        damper.disconnect();
+        env.disconnect();
+        panner?.disconnect();
+        drySend.disconnect();
+        wetSend.disconnect();
+      } catch {
+        // Ignore already-disconnected audio nodes
+      }
+    };
+
     fundamental.start(startTime);
     overtone2.start(startTime);
     overtone3.start(startTime);
@@ -476,7 +522,8 @@ export class SoothingAmbientEngine {
       }
     }
 
-    if ((ctx.state as string) !== 'running') {
+    // Guard against stopAndDispose() running while ctx.resume() was pending
+    if (this.isDisposed || this.ctx !== ctx || !this.masterGain || (ctx.state as string) !== 'running') {
       return false;
     }
 

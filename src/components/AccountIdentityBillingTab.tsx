@@ -302,12 +302,21 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
       return;
     }
     const targetPlan = PLAN_OPTIONS.find((p) => p.id === selectedPlanDraft) ?? PLAN_OPTIONS[0];
-    const nextDate =
-      selectedPlanDraft === 'plus_annual'
-        ? 'Nov 21, 2027'
-        : selectedPlanDraft === 'plus_monthly'
-          ? 'Dec 21, 2026'
-          : 'No upcoming renewal';
+    const computeNextRenewal = (planId: PlanTierId): string => {
+      if (planId === 'free') return 'No upcoming renewal';
+      const target = new Date();
+      if (planId === 'plus_annual') {
+        target.setFullYear(target.getFullYear() + 1);
+      } else {
+        target.setMonth(target.getMonth() + 1);
+      }
+      return target.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    };
+    const nextDate = computeNextRenewal(selectedPlanDraft);
 
     setAccount((prev) => ({
       ...prev,
