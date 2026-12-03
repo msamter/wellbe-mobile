@@ -15,11 +15,12 @@ This document defines the technical stack, design tokens, accessibility requirem
     - `POST /api/coach` (`gemini-4-hydrogen`) — contextual wellness coaching.
     - `POST /api/tts` (`gemini-3.8-flash-lite-tts` on `v1beta` with in-memory LRU cache) — calm female voiceover synthesis (`Kore` / `Vindemiatrix`).
   - **Strict Secret & Privacy Boundary:** Never expose `GEMINI_API_KEY` or call Gemini APIs directly from browser code. All AI/TTS requests must stay server-side behind `/api/*`. Never transmit user journal history while browsing Today, Routines, Mood Log, or Trends.
-- **Local-First Persistence:** Mood entries, biometrics, routines, nudges, settings, coach messages, wearables, and accessibility preferences live in `localStorage` (`wellbe_v1_*` and `wellbe_a11y_v1`). Always read/write through guarded helpers (`safeReadStorage`, `safeWriteStorage`, and `sanitize*` validators in `src/utils/storage.ts`) so malformed or unavailable storage never crashes the app.
+- **Local-First Persistence:** Mood entries, biometrics, routines, nudges, settings, coach messages, account state, wearables, and accessibility preferences live in `localStorage` (`wellbe_v1_*`, `wellbe_a11y_v1`, `wellbe_account_v1`, and `wellbe_wearables_v1`). Always read/write through guarded helpers (`safeReadStorage`, `safeWriteStorage`, and `sanitize*` validators in `src/utils/storage.ts`, `src/utils/accountStorage.ts`, and `src/utils/wearablesStorage.ts`) so malformed or unavailable storage never crashes the app.
 - **Build, Preview & Deployment Constraints:**
   - `npm run lint` → `tsc --noEmit`
-  - `npm run build` → `vite build` (preserves Rolldown vendor chunk splitting for `vendor-react`, `vendor-charts`, `vendor-motion`, `vendor-icons`, and copies non-`aistudio` assets from `src/assets`).
+  - `npm run build` → `vite build` (preserves Rolldown vendor chunk splitting for `vendor-react`, `vendor-charts`, `vendor-motion`, `vendor-icons`, lazy-loaded workspace tabs and Settings sub-tabs, and copies non-`aistudio` assets from `src/assets`).
   - Preserve `DISABLE_HMR === 'true'` gating in `vite.config.ts` and `server.ts` so AI Studio / automated edit sessions do not flicker or burn CPU watching files.
+  - Keep `/api/*` responses returning JSON (including `400` / `413` / `500` errors) with `Cache-Control: no-store`, and keep security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`) without `X-Frame-Options: DENY` so hosted preview frames remain supported.
   - Deployment target is Vercel (`vercel.json` installs with `npm install --legacy-peer-deps` and rewrites non-`api/`/`assets/`/`_vercel/` routes to `/index.html`). Keep `/_vercel` returning `404` on non-Vercel servers in `server.ts`.
 
 ---
@@ -35,6 +36,7 @@ All visual styling is anchored in `src/index.css` and `src/design/m3ExpressiveTo
 | `--font-sans` | `'Roboto Flex', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif` | Default UI & body font (`font-optical-sizing: auto`; Google Fonts variable axis `opsz,wght@8..144,400..700` loaded in `index.html`). |
 | `--font-mono` | `'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace` | Technical readouts, version tags, crisis/helpline numbers, and biometric readouts. |
 | `.font-mono-tabular` / `.tabular-nums` | `font-variant-numeric: tabular-nums` (also applied automatically to `<time>`) | Required on all scores, timers, dates, streaks, metrics, and phone numbers to prevent layout jitter. |
+| `.wb-m3-display`, `.wb-m3-headline`, `.wb-m3-eyebrow`, `.wb-m3-metric`, `.wb-m3-label-strong`, `.wb-m3-pullquote` | Material 3 Expressive typography utility scale in `src/index.css` | Used on Trends and Burnout Gauge display titles, section headers, uppercase eyebrows, tabular numeric KPIs, emphasized control labels, and pull-quote insights. |
 | `.wb-prose` | Readable prose container | Apply to multi-line descriptions, journal notes, legal copy, and coach reflections so **Reading Comfort** mode enforces `max-width: 60ch`, `text-align: left`, `line-height: 1.68`, `letter-spacing: 0.025em`, `word-spacing: 0.08em`, and strips italics. |
 | Headings (`h1`–`h4`) | `text-wrap: balance` | Automatically balanced inside `.wb-app-root`, `.wb-settings-drawer`, and `.wb-quick-checkin-card`. |
 
@@ -73,7 +75,7 @@ Every quadrant defines a 5-token set (`-bg`, `-fg`, `-border`, `-solid`, `-ink`)
 #### Centralized Z-Index Scale
 Never introduce arbitrary `z-*` values outside the token ladder in `src/index.css`:
 - `--z-base: 0`
-- `--z-sticky-header: 20`
+- `--z-sticky-header: 20` *(elevates to `calc(var(--z-modal) + 2)` only while Settings or Instant Check-In sheet is mounted so the fixed top utility bar remains reachable above their scrims)*
 - `--z-bottom-dock: 30`
 - `--z-fab: 40`
 - `--z-popover: 45`
@@ -106,7 +108,7 @@ When adding UI, verify behavior under every applicable mode:
 3. **`reduceTransparency` (`data-reduce-transparency="true"`):** Strips `backdrop-filter` from `.liquid-glass` / `.liquid-glass-strong` and swaps translucent surfaces to solid opaque `--surface-card` with `1px solid var(--border-strong)`.
 4. **`readingComfort` (`data-reading-comfort="true"`):** Scales root font size to `110%`, raises line-height (`1.65`), widens letter/word spacing, removes italics, and constrains `.wb-prose` to `60ch` left-aligned measure.
 5. **`patternAssist` (`data-pattern-assist="true"`):** **Never convey emotional state or biometric status by color alone.** Pair RULER quadrants with geometric micro-patterns (`.wb-pattern-yellow`, `.wb-pattern-green`, `.wb-pattern-blue`, `.wb-pattern-red`, `.wb-pattern-balanced`) and explicit text codes (`High+`, `Calm+`, `Low−`, `High−`, `Steady`).
-6. **`reduceMotion` (`data-reduce-motion="true"`):** Disables CSS animations/transitions/hover lifts and switches `motion/react` springs to `m3Springs.instant` / `defaultEffects` (and toasts to an 80ms opacity-only fade). Always check both `useAccessibility().reduceMotion` and `useReducedMotion()` from `motion/react`, and honor OS `(prefers-reduced-motion: reduce)` unless overridden.
+6. **`reduceMotion` (`data-reduce-motion="true"`):** Disables CSS animations/transitions/hover lifts and switches `motion/react` springs to `m3Springs.instant` / `defaultEffects` (and toasts to an 80ms opacity-only fade). Always check both `useAccessibility().reduceMotion` and `useReducedMotion()` from `motion/react`, and honor OS `(prefers-reduced-motion: reduce)` unless overridden. Keep `index.html`'s pre-hydration script strictly aligned with `AccessibilityContext.tsx` so `data-reduce-motion="false"` and `.allow-motion` are only written when the user explicitly overrode `reduceMotion`.
 7. **`focusMode` (`data-focus-mode="true"`):** Collapses secondary widgets and deep analytics behind expandable sections to reduce cognitive load.
 8. **`plainLanguage` (`data-plain-language="true"`):** Uses everyday wording (e.g., *"Bright & Energized"* instead of *"High-Energy Pleasant"*) and reveals explicit text labels on compact icon controls.
 9. **`quietCues` (`data-quiet-cues="true"`):** Silences TTS voice narration, Web Audio chimes, and haptics, presenting large, clear visual pacing prompts instead.
@@ -129,8 +131,9 @@ When adding UI, verify behavior under every applicable mode:
 - **Zero Frame Permissions:** `metadata.json` explicitly declares `"requestFramePermissions": []`. Do not add camera, microphone, geolocation, or other iframe permission requests without explicit user approval.
 - **Safe Execution Inside Host/Preview Iframes:** Because the app may be previewed inside hosted sandboxes (e.g., Google AI Studio or mobile preview frames):
   - Never assume top-level window access—do **not** read or mutate `window.top` / `window.parent` or rely on cross-origin `postMessage`.
-  - Always guard `window.localStorage`, `navigator.clipboard`, and `window.matchMedia` inside `try/catch` or feature checks so restricted/sandboxed frames degrade gracefully without throwing.
+  - Always guard `window.localStorage`, `navigator.clipboard` (with textarea fallback), `window.matchMedia`, and `window.print()` inside `try/catch` or shared helpers (`src/utils/browser.ts`) so restricted/sandboxed frames degrade gracefully without throwing.
   - Keep `overscroll-behavior: contain` and `overflow-x: clip` on `html`, `body`, `main#main-content`, and drawers so scroll gestures do not bleed into a parent frame.
+  - Neutralize spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r` prefixes) in all CSV exports (`src/utils/analytics.ts`).
 
 ### 4.2 External Links (`https://`)
 - **Mandatory Security Attributes:** Every external web link (`<a href="https://...">`) MUST include:
