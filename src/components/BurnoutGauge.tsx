@@ -206,7 +206,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                       borderRadius: active ? '12px' : m3Shapes.pill,
                     }}
                     transition={fastSpring}
-                    className="wb-m3-label-strong min-h-[38px] min-w-0 select-none truncate px-2 text-xs transition-colors sm:min-h-[36px] sm:px-3"
+                    className="wb-m3-label-strong min-h-[44px] min-w-0 select-none truncate px-2 text-xs transition-colors sm:px-3"
                     style={{
                       backgroundColor: active ? 'var(--accent-primary)' : 'transparent',
                       color: active ? 'var(--accent-primary-ink)' : 'var(--ink-muted)',
@@ -384,7 +384,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
               <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
-                {isPlain ? 'Resting HR' : 'Resting HR'}
+                {isPlain ? 'Heart Rate' : 'Resting HR'}
                 {preview === 'live' && heartRatePaused ? ' · Saved' : ''}
               </dt>
               <motion.dd

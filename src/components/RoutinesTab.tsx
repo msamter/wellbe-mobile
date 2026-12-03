@@ -356,7 +356,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                       selected={selected}
                       showCheckOnSelect={false}
                       onClick={() => handleSelectDuration(mins)}
-                      className="min-h-[40px] min-w-[58px] justify-center"
+                      className="min-h-[44px] min-w-[58px] justify-center"
                       toneStyle={
                         selected
                           ? {

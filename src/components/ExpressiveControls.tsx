@@ -30,7 +30,7 @@ const SIZE_MAP: Record<
   ButtonSize,
   { minHeight: number; paddingX: number; fontSize: number; gap: number }
 > = {
-  sm: { minHeight: 36, paddingX: 14, fontSize: 12, gap: 6 },
+  sm: { minHeight: 44, paddingX: 14, fontSize: 12, gap: 6 },
   md: { minHeight: 44, paddingX: 18, fontSize: 13, gap: 7 },
   lg: { minHeight: 50, paddingX: 22, fontSize: 14, gap: 8 },
 };
@@ -352,7 +352,7 @@ export const ExpressiveChip = React.memo(
             borderRadius: selected ? '11px' : m3Shapes.pill,
           }}
           transition={spring}
-          className={`inline-flex min-h-[34px] shrink-0 select-none items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold transition-colors tabular-nums disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+          className={`inline-flex min-h-[44px] shrink-0 select-none items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold transition-colors tabular-nums disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
           style={{
             cursor: disabled ? 'not-allowed' : 'pointer',
             ...defaultPalette,

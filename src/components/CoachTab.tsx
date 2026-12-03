@@ -115,10 +115,11 @@ const CoachMessageRow: React.FC<CoachMessageRowProps> = React.memo(
               {!msg.isError && (
                 <button
                   type="button"
+                  data-no-drag-scroll="true"
                   onClick={() => onToggleSpeak(msg)}
                   aria-pressed={isSpeaking}
                   aria-label={isSpeaking ? 'Stop voiceover' : 'Listen with gentle voice'}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                  className="-my-2.5 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                 >
                   {isSpeaking ? (
                     <>

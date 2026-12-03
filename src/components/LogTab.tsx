@@ -340,6 +340,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
                 {isLongNote && !readingComfort && (
                   <button
                     type="button"
+                    data-no-drag-scroll="true"
                     onClick={() => onToggleExpandNote(entry.id)}
                     aria-expanded={isNoteExpanded}
                     aria-label={
@@ -347,7 +348,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
                         ? `Collapse note for ${entry.emotionLabel}`
                         : `Expand note for ${entry.emotionLabel}`
                     }
-                    className="inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                    className="-my-2.5 inline-flex min-h-[44px] shrink-0 items-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
                   >
                     <span>{isNoteExpanded ? 'Less' : 'More'}</span>
                     {isNoteExpanded ? (

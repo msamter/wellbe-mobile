@@ -580,7 +580,7 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
                 label={tag}
                 selected={active}
                 onClick={() => handleToggleTag(tag)}
-                className="min-h-[40px]"
+                className="min-h-[44px]"
                 toneStyle={
                   active
                     ? {
@@ -1327,7 +1327,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                       e.stopPropagation();
                       handleToggleInspect();
                     }}
-                    className="wb-latest-emotion-info-btn pointer-events-auto -mr-1 -mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                    className="wb-latest-emotion-info-btn pointer-events-auto -mr-2.5 -mt-2 flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full"
                   >
                     <span className="wb-latest-emotion-info-circle flex h-7 w-7 items-center justify-center rounded-full">
                       <Info className="h-[15px] w-[15px]" strokeWidth={2} aria-hidden="true" />

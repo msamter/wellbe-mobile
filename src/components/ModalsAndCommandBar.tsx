@@ -918,7 +918,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
           {summaryText}
         </pre>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-4 pb-[env(safe-area-inset-bottom,0px)]">
           <span aria-live="polite" className="text-xs font-medium text-[var(--ink-muted)]">
             {copyStatus === 'copied'
               ? 'Copied clinical summary to clipboard.'
@@ -1145,7 +1145,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   return (
     <div
       style={{ zIndex: 'var(--z-command)', backgroundColor: 'var(--scrim-bg)' }}
-      className="fixed inset-0 flex items-start justify-center p-3 pt-[10vh] sm:p-4"
+      className="fixed inset-0 flex items-start justify-center p-3 pt-[max(calc(env(safe-area-inset-top,0px)+1rem),10dvh)] sm:p-4 sm:pt-[max(calc(env(safe-area-inset-top,0px)+1.5rem),10dvh)]"
       onClick={onClose}
     >
       <div

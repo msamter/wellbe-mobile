@@ -401,7 +401,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     selected={active}
                     showCheckOnSelect={false}
                     onClick={() => onChangeRange(days)}
-                    className="wb-m3-label-strong min-h-[40px] min-w-[52px] justify-center"
+                    className="wb-m3-label-strong min-h-[44px] min-w-[52px] justify-center"
                     toneStyle={
                       active
                         ? {
@@ -878,7 +878,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     selected={corrMetric === m}
                     showCheckOnSelect={false}
                     onClick={() => setCorrMetric(m)}
-                    className="wb-m3-label-strong min-h-[38px] min-w-[62px] justify-center"
+                    className="wb-m3-label-strong min-h-[44px] min-w-[62px] justify-center"
                     toneStyle={
                       corrMetric === m
                         ? {

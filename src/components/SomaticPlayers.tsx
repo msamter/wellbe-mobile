@@ -1047,7 +1047,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
 
         {/* Pinned Footer Controls: Pause/Resume, Reset, Skip (in multi-step), Complete/Next */}
         {current.type !== 'gratitude' && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-5 py-4 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:px-6">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -1301,11 +1301,12 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
             <span>Quiet Cues Active · Visual-Only Mode</span>
             <button
               type="button"
+              data-no-drag-scroll="true"
               onClick={() => {
                 setSessionVoiceOverride(true);
                 setVoiceEnabled(true);
               }}
-              className="rounded-lg font-semibold text-[var(--accent-primary)] underline underline-offset-2"
+              className="inline-flex min-h-[44px] items-center rounded-lg px-2 font-semibold text-[var(--accent-primary)] underline underline-offset-2"
             >
               Unmute voice for this session
             </button>
