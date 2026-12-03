@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
@@ -21,12 +29,41 @@ import {
   useAccessibility,
   useAccessibilityAnnouncement,
 } from '../context/AccessibilityContext';
-import { AccountIdentityBillingTab } from './AccountIdentityBillingTab';
-import { WearablesTab } from './WearablesTab';
-import { HelpSupportTab } from './HelpSupportTab';
-import { HelpLegalAboutTab } from './HelpLegalAboutTab';
+import { ErrorBoundary } from './ErrorBoundary';
 import { WearableSettingsState } from '../utils/wearablesStorage';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
+
+const AccountIdentityBillingTab = lazy(() =>
+  import('./AccountIdentityBillingTab').then((m) => ({
+    default: m.AccountIdentityBillingTab,
+  }))
+);
+const WearablesTab = lazy(() =>
+  import('./WearablesTab').then((m) => ({
+    default: m.WearablesTab,
+  }))
+);
+const HelpSupportTab = lazy(() =>
+  import('./HelpSupportTab').then((m) => ({
+    default: m.HelpSupportTab,
+  }))
+);
+const HelpLegalAboutTab = lazy(() =>
+  import('./HelpLegalAboutTab').then((m) => ({
+    default: m.HelpLegalAboutTab,
+  }))
+);
+
+const SettingsSubTabSkeleton: React.FC = () => (
+  <div className="space-y-4 py-1" aria-busy="true" aria-label="Loading settings panel">
+    <div className="space-y-1.5 border-b border-[var(--border-hairline)] pb-3.5">
+      <div className="h-4 w-40 rounded-md bg-[var(--surface-subtle)]" />
+      <div className="h-3 w-64 max-w-full rounded-md bg-[var(--surface-subtle)] opacity-75" />
+    </div>
+    <div className="h-28 w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] opacity-80" />
+    <div className="h-24 w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] opacity-65" />
+  </div>
+);
 
 export type SettingsTabId = 'account' | 'wearables' | 'accessibility' | 'support' | 'about';
 
@@ -895,35 +932,43 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                 TAB 1: ACCOUNT, IDENTITY & BILLING
                 ================================================================ */}
             {activeTab === 'account' && (
-              <AccountIdentityBillingTab
-                openSubAccordionId={openSubAccordionId}
-                onToggleSubAccordion={toggleSubAccordion}
-                onAnnounce={setLiveStatus}
-                onNotify={onNotify}
-                onSubTabChange={handleAccountSubTabChange}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="Account settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <AccountIdentityBillingTab
+                    openSubAccordionId={openSubAccordionId}
+                    onToggleSubAccordion={toggleSubAccordion}
+                    onAnnounce={setLiveStatus}
+                    onNotify={onNotify}
+                    onSubTabChange={handleAccountSubTabChange}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* ================================================================
                 TAB 2: WEARABLES (Telemetry + Streamlined Single-Open Sections)
                 ================================================================ */}
             {activeTab === 'wearables' && (
-              <WearablesTab
-                openSectionId={openSubAccordionId}
-                onToggleSection={toggleSubAccordion}
-                onOpenSection={openSubAccordion}
-                settings={settings}
-                todayBio={todayBio}
-                wearables={wearables}
-                onUpdateWearables={onUpdateWearables}
-                onUpdateSettings={onUpdateSettings}
-                onSyncWatch={onSyncWatch}
-                onSimulateWatchCheckIn={onSimulateWatchCheckIn}
-                onSimulateStressSpike={onSimulateStressSpike}
-                onOpenPhoneHandoff={onOpenPhoneHandoff}
-                onAnnounce={setLiveStatus}
-                onNotify={onNotify}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="Devices settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <WearablesTab
+                    openSectionId={openSubAccordionId}
+                    onToggleSection={toggleSubAccordion}
+                    onOpenSection={openSubAccordion}
+                    settings={settings}
+                    todayBio={todayBio}
+                    wearables={wearables}
+                    onUpdateWearables={onUpdateWearables}
+                    onUpdateSettings={onUpdateSettings}
+                    onSyncWatch={onSyncWatch}
+                    onSimulateWatchCheckIn={onSimulateWatchCheckIn}
+                    onSimulateStressSpike={onSimulateStressSpike}
+                    onOpenPhoneHandoff={onOpenPhoneHandoff}
+                    onAnnounce={setLiveStatus}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* ================================================================
@@ -1347,28 +1392,36 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                 TAB 4: HELP & SUPPORT (Compassionate Grounding, 988/NAMI & Feedback)
                 ================================================================ */}
             {activeTab === 'support' && (
-              <HelpSupportTab
-                openSectionId={openSubAccordionId}
-                onToggleSection={toggleSubAccordion}
-                onOpenSection={openSubAccordion}
-                activeView={activeView}
-                themeLabel={settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)}
-                onLaunchBreathingReset={onLaunchBreathingReset}
-                onAnnounce={setLiveStatus}
-                onNotify={onNotify}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="Support settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <HelpSupportTab
+                    openSectionId={openSubAccordionId}
+                    onToggleSection={toggleSubAccordion}
+                    onOpenSection={openSubAccordion}
+                    activeView={activeView}
+                    themeLabel={settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)}
+                    onLaunchBreathingReset={onLaunchBreathingReset}
+                    onAnnounce={setLiveStatus}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* ================================================================
                 TAB 5: HELP, LEGAL & ABOUT (Version, Single-Open Legal & Defaults)
                 ================================================================ */}
             {activeTab === 'about' && (
-              <HelpLegalAboutTab
-                openSectionId={openSubAccordionId}
-                onToggleSection={toggleSubAccordion}
-                onResetAppDefaults={onResetAppDefaults}
-                onAnnounce={setLiveStatus}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="About settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <HelpLegalAboutTab
+                    openSectionId={openSubAccordionId}
+                    onToggleSection={toggleSubAccordion}
+                    onResetAppDefaults={onResetAppDefaults}
+                    onAnnounce={setLiveStatus}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
           </div>
         </div>
