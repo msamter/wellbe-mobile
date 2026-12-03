@@ -171,7 +171,6 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
     const calmMode = Boolean(a11y.calmMode || settings.calmMode);
 
     const fastSpring = getM3Spring('fastSpatial', { reduceMotion, calmMode });
-    const spatialSpring = getM3Spring('defaultSpatial', { reduceMotion, calmMode });
     const effectsSpring = getM3Spring('defaultEffects', { reduceMotion, calmMode });
 
     const defaultDateKey =

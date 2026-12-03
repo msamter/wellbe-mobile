@@ -148,10 +148,25 @@ GUIDELINES:
 3. Keep responses scannable and calm (2–4 short paragraphs or a brief structured reflection with clear next steps, under 220 words). Avoid exclamation-mark hype, clichés, or emojis.
 4. Clearly distinguish observed data ("Based on your last 7 days...") from supportive suggestions.`;
 
-      const formattedContents = sanitizedMessages.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content.trim().slice(0, 4000) }],
-      }));
+      // Normalize role sequence for Gemini: drop leading model turns and coalesce consecutive same-role turns
+      const formattedContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+      for (const m of sanitizedMessages) {
+        const role: 'user' | 'model' = m.role === 'assistant' ? 'model' : 'user';
+        const text = m.content.trim().slice(0, 4000);
+        if (!text) continue;
+        if (formattedContents.length === 0 && role === 'model') continue;
+        const prev = formattedContents[formattedContents.length - 1];
+        if (prev && prev.role === role) {
+          prev.parts[0].text = `${prev.parts[0].text}\n\n${text}`.slice(0, 6000);
+        } else {
+          formattedContents.push({ role, parts: [{ text }] });
+        }
+      }
+
+      if (formattedContents.length === 0) {
+        res.status(400).json({ error: 'At least one user message is required.' });
+        return;
+      }
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
@@ -192,6 +207,7 @@ GUIDELINES:
   const TTS_CACHE_MAX = 48;
 
   app.post('/api/tts', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
       const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
       const text = rawText.replace(/\s+/g, ' ').trim().slice(0, 1200);
@@ -286,13 +302,24 @@ GUIDELINES:
     res.status(404).end();
   });
 
-  // Return JSON errors for malformed JSON payloads instead of Express default HTML stack traces
+  // Return structured JSON errors for malformed, oversized, or unexpected /api/* middleware errors
   app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    if (err && typeof err === 'object' && 'status' in err && (err as { status?: number }).status === 400) {
-      if (req.path.startsWith('/api/')) {
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store');
+      const errObj = err && typeof err === 'object' ? (err as { status?: number; statusCode?: number; type?: string }) : {};
+      const status = errObj.status ?? errObj.statusCode;
+      if (status === 413 || errObj.type === 'entity.too.large') {
+        res.status(413).json({ error: 'Request payload too large.' });
+        return;
+      }
+      if (status === 400 || errObj.type === 'entity.parse.failed') {
         res.status(400).json({ error: 'Invalid JSON request payload.' });
         return;
       }
+      console.error('WELLBE+ API middleware error:', err);
+      const safeStatus = typeof status === 'number' && status >= 400 && status < 600 ? status : 500;
+      res.status(safeStatus).json({ error: 'Unable to process API request right now.' });
+      return;
     }
     next(err);
   });
@@ -314,12 +341,23 @@ GUIDELINES:
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
       if (/\.[a-z0-9]{1,8}$/i.test(req.path) && !req.path.endsWith('.html')) {
         res.status(404).end();
         return;
       }
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
