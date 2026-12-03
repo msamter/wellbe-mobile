@@ -41,6 +41,7 @@ import {
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cancelActiveDragScroll, useDragToScroll } from '../hooks/useDragToScroll';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { safeCopyText, safePrint } from '../utils/browser';
 import type { SettingsTabId } from './SettingsModal';
 import { ExpressiveIconButton } from './ExpressiveControls';
 
@@ -841,28 +842,8 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
   }, []);
 
   const handleCopy = async () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(summaryText);
-        setCopyStatus('copied');
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
-    } catch {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = summaryText;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        setCopyStatus('copied');
-      } catch {
-        setCopyStatus('failed');
-      }
-    }
+    const copied = await safeCopyText(summaryText);
+    setCopyStatus(copied ? 'copied' : 'failed');
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     copyTimerRef.current = window.setTimeout(() => {
       copyTimerRef.current = null;
@@ -929,7 +910,11 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                if (!safePrint()) {
+                  setCopyStatus('failed');
+                }
+              }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
             >
               <Printer className="h-3.5 w-3.5" />

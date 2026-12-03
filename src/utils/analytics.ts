@@ -677,20 +677,28 @@ export function buildTherapistSummaryText(analytics: TrendsAnalytics, entries: M
 }
 
 export function downloadFile(filename: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    // Gracefully ignore blocked downloads in restricted preview sandboxes
+  }
 }
 
 export function entriesToCsv(entries: MoodEntry[]): string {
   const header = ['ID', 'Timestamp', 'Date', 'Window', 'Emotion', 'Quadrant', 'Bucket', 'Score', 'Tags', 'Source', 'Note'];
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  // Neutralize spreadsheet formula injection (CSV/DDE injection) before quoting
+  const escape = (raw: string) => {
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
   const rows = entries.map((e) =>
     [
       e.id,

@@ -8,6 +8,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {
+  safeAddMediaListener,
+  safeMatchMedia,
+  safeMediaMatches,
+} from '../utils/browser';
 
 export const A11Y_STORAGE_KEY = 'wellbe_a11y_v1';
 const LEGACY_SETTINGS_KEY = 'wellbe_v1_settings';
@@ -95,12 +100,9 @@ function getSystemMediaPreferences(): {
   prefersReducedMotion: boolean;
   prefersMoreContrast: boolean;
 } {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return { prefersReducedMotion: false, prefersMoreContrast: false };
-  }
   return {
-    prefersReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    prefersMoreContrast: window.matchMedia('(prefers-contrast: more)').matches,
+    prefersReducedMotion: safeMediaMatches('(prefers-reduced-motion: reduce)'),
+    prefersMoreContrast: safeMediaMatches('(prefers-contrast: more)'),
   };
 }
 
@@ -330,9 +332,8 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Stay synced with OS prefers-reduced-motion & prefers-contrast unless user saved an explicit override
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const contrastMq = window.matchMedia('(prefers-contrast: more)');
+    const motionMq = safeMatchMedia('(prefers-reduced-motion: reduce)');
+    const contrastMq = safeMatchMedia('(prefers-contrast: more)');
 
     const onMotionChange = (e: MediaQueryListEvent) => {
       if (!userOverrides.reduceMotion) {
@@ -345,11 +346,11 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
 
-    motionMq.addEventListener('change', onMotionChange);
-    contrastMq.addEventListener('change', onContrastChange);
+    const cleanupMotion = safeAddMediaListener(motionMq, onMotionChange);
+    const cleanupContrast = safeAddMediaListener(contrastMq, onContrastChange);
     return () => {
-      motionMq.removeEventListener('change', onMotionChange);
-      contrastMq.removeEventListener('change', onContrastChange);
+      cleanupMotion();
+      cleanupContrast();
     };
   }, [userOverrides.reduceMotion, userOverrides.highContrast]);
 

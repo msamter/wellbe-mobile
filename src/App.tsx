@@ -98,6 +98,11 @@ import { useFocusTrap } from './hooks/useFocusTrap';
 import { useViewportEdgeRecession } from './hooks/useViewportEdgeRecession';
 import { useAccessibility } from './context/AccessibilityContext';
 import {
+  safeAddMediaListener,
+  safeMatchMedia,
+  safePrefersReducedMotion,
+} from './utils/browser';
+import {
   DEFAULT_WEARABLES_STATE,
   WearableSettingsState,
   getWearableDeviceInfo,
@@ -127,11 +132,7 @@ function isToastReduceMotion(): boolean {
     if (attr === 'true') return true;
     if (attr === 'false') return false;
   }
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 interface ToastPayload {
@@ -385,12 +386,10 @@ export default function App() {
     safeReadStorage(STORAGE_KEYS.nudges, sanitizeNudges, () => INITIAL_NUDGES)
   );
   const [settings, setSettings] = useState<AppSettings>(() =>
-    safeReadStorage(STORAGE_KEYS.settings, sanitizeSettings, () => {
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      return { ...DEFAULT_SETTINGS, reduceMotion: prefersReduced };
-    })
+    safeReadStorage(STORAGE_KEYS.settings, sanitizeSettings, () => ({
+      ...DEFAULT_SETTINGS,
+      reduceMotion: safePrefersReducedMotion(),
+    }))
   );
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
@@ -630,10 +629,7 @@ export default function App() {
   // Apply Light/Dark Color Theme to <html> (AccessibilityProvider manages all 9 a11y data-* attributes)
   useEffect(() => {
     const root = document.documentElement;
-    const mq =
-      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-color-scheme: dark)')
-        : null;
+    const mq = safeMatchMedia('(prefers-color-scheme: dark)');
 
     const applyTheme = () => {
       const shouldBeDark =
@@ -642,8 +638,7 @@ export default function App() {
     };
 
     applyTheme();
-    mq?.addEventListener('change', applyTheme);
-    return () => mq?.removeEventListener('change', applyTheme);
+    return safeAddMediaListener(mq, applyTheme);
   }, [settings.theme]);
 
   // Unified effective settings merging app state with centralized AccessibilityProvider
@@ -1228,9 +1223,7 @@ export default function App() {
   }, []);
 
   const handleResetAppDefaults = useCallback(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced = safePrefersReducedMotion();
     setSettings((prev) => ({
       ...DEFAULT_SETTINGS,
       reduceMotion: prefersReduced,

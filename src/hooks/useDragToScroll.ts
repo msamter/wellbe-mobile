@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { safePrefersReducedMotion } from '../utils/browser';
 
 /* ==========================================================================
    WELLBE+ Native-Feeling Mouse Click-and-Drag Swipe-to-Scroll Engine
@@ -79,10 +80,7 @@ function isReduceMotionActive(settingReduceMotion: boolean): boolean {
   if (attr === 'false') return false;
   if (html.classList.contains('reduce-motion')) return true;
   if (html.classList.contains('allow-motion')) return false;
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 function getDocumentScroller(): HTMLElement {

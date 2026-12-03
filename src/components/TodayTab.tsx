@@ -31,6 +31,7 @@ import {
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { CompactEmotionMatrix, getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { cancelActiveDragScroll, useDragToScroll } from '../hooks/useDragToScroll';
+import { safePrefersReducedMotion } from '../utils/browser';
 import {
   ExpressiveButton,
   ExpressiveChip,
@@ -909,10 +910,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
       if (activeEmotionSignature === prevBounceSigRef.current) return;
       prevBounceSigRef.current = activeEmotionSignature;
 
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const prefersReducedMotion = safePrefersReducedMotion();
 
       const surfaceEl = latestSurfaceRef.current;
       const titleBoxEl = latestTitleBoxRef.current;

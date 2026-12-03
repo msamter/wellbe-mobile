@@ -17,6 +17,7 @@ import { MOOD_BUCKETS, toLocalDateKey } from '../data/wellbeData';
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { downloadFile, entriesToCsv } from '../utils/analytics';
+import { safePrefersReducedMotion } from '../utils/browser';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { getM3Spring } from '../design/m3ExpressiveTokens';
 import {
@@ -720,11 +721,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
 
       clearSpotlightTimers();
       const targetId = latest.id;
-      const prefersReducedMotion =
-        settings.reduceMotion ||
-        (typeof window !== 'undefined' &&
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const prefersReducedMotion = settings.reduceMotion || safePrefersReducedMotion();
 
       if (prefersReducedMotion) {
         setSpotlight({ entryId: targetId, fontPhase: 'idle', fontBreathing: false });

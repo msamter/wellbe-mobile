@@ -30,6 +30,7 @@ import {
   useAccessibilityAnnouncement,
 } from '../context/AccessibilityContext';
 import { ErrorBoundary } from './ErrorBoundary';
+import { safePrefersReducedMotion } from '../utils/browser';
 import { WearableSettingsState } from '../utils/wearablesStorage';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
 
@@ -143,10 +144,7 @@ function isSettingsReduceMotion(pref: boolean): boolean {
   const attr = document.documentElement.getAttribute('data-reduce-motion');
   if (attr === 'true') return true;
   if (attr === 'false') return false;
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 function getCurrentTranslateY(el: HTMLElement | null): number {

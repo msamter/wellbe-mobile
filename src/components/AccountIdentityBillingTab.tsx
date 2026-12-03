@@ -32,6 +32,7 @@ import {
   saveAccountState,
 } from '../utils/accountStorage';
 import { downloadFile } from '../utils/analytics';
+import { safePrint } from '../utils/browser';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
 
@@ -1430,7 +1431,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 <button
                   type="button"
                   data-no-drag-scroll="true"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (!safePrint()) {
+                      emitStatus(
+                        'Printing is blocked in this preview. Download .txt or .html receipt instead.'
+                      );
+                    }
+                  }}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                 >
                   <Printer className="h-3.5 w-3.5" />

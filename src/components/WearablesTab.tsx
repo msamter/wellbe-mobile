@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppSettings, DailyBiometrics } from '../types/wellbe';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { safePrefersReducedMotion } from '../utils/browser';
 import {
   HapticStrength,
   WEARABLE_DEVICES,
@@ -141,11 +142,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
     } else if (!isSectionExpanded(key)) {
       onToggleSection(key);
     }
-    const reduced =
-      a11y.reduceMotion ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const reduced = a11y.reduceMotion || safePrefersReducedMotion();
 
     if (jumpTimerRef.current !== null) {
       window.clearTimeout(jumpTimerRef.current);
