@@ -294,6 +294,17 @@ const CoachComposerForm: React.FC<CoachComposerFormProps> = React.memo(
       onSendPrompt(trimmed);
     };
 
+    const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+      const inputEl = e.currentTarget;
+      window.setTimeout(() => {
+        try {
+          inputEl.scrollIntoView({ block: 'nearest' });
+        } catch {
+          // Ignore scrollIntoView errors in restricted sandboxes
+        }
+      }, 120);
+    };
+
     return (
       <form
         onSubmit={handleSubmit}
@@ -307,6 +318,7 @@ const CoachComposerForm: React.FC<CoachComposerFormProps> = React.memo(
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onFocus={handleFocus}
           disabled={isSending}
           placeholder="Ask about moods, sleep, or a quick reset..."
           className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
@@ -357,6 +369,26 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
         stopCalmVoice();
         setSpeakingMsgId(null);
       }
+    }, [isActive]);
+
+    // Track mobile virtual keyboard height via visualViewport so the Coach composer stays visible
+    useEffect(() => {
+      if (!isActive || typeof window === 'undefined' || !window.visualViewport) return;
+      const vv = window.visualViewport;
+      const root = document.documentElement;
+      const syncHeight = () => {
+        if (vv.height > 0 && vv.height < window.innerHeight - 60) {
+          root.style.setProperty('--wb-vvh', `${Math.round(vv.height)}px`);
+        } else {
+          root.style.removeProperty('--wb-vvh');
+        }
+      };
+      syncHeight();
+      vv.addEventListener('resize', syncHeight);
+      return () => {
+        vv.removeEventListener('resize', syncHeight);
+        root.style.removeProperty('--wb-vvh');
+      };
     }, [isActive]);
 
     useEffect(() => {

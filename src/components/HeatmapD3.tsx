@@ -221,7 +221,10 @@ export const HeatmapD3: React.FC<HeatmapD3Props> = React.memo(
           {/* D3-Scaled Matrix with 320px safe horizontal scroll container */}
           <div
             ref={heatmapScrollRef}
-            className={`min-w-0 overflow-x-auto px-1 pb-2 pt-1 ${
+            tabIndex={0}
+            role="region"
+            aria-label="7-day emotion heatmap scroll region"
+            className={`min-w-0 overflow-x-auto px-1 pb-2 pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
               activeCell ? 'lg:col-span-7' : 'lg:col-span-12'
             }`}
           >

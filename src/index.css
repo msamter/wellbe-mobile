@@ -964,8 +964,8 @@ html[data-reduce-motion="true"] button:active {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--wb-vvh, 100dvh);
+  max-height: var(--wb-vvh, 100dvh);
   overflow: hidden;
 }
 
@@ -2901,6 +2901,26 @@ html[data-reduce-motion="true"] .wb-emotion-tile-fill {
 html[data-reading-comfort="true"] .wb-capsule-dock-wrap {
   width: calc(100% - 20px);
   max-width: 492px;
+}
+
+@media (max-width: 360px) {
+  .wb-capsule-dock-wrap {
+    width: calc(100% - 16px);
+    gap: 6px;
+  }
+
+  .wb-capsule-tab {
+    min-width: 34px;
+    padding: 0 5px;
+  }
+
+  .wb-capsule-tab[data-active="true"] {
+    padding: 8px 11px;
+  }
+
+  .wb-capsule-label {
+    font-size: 0.75rem;
+  }
 }
 
 .wb-capsule-dock-wrap[data-locked="true"] {

@@ -668,7 +668,13 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
 
               {/* Synchronized 7-Day M3 Expressive Selector Strip (Soft Pill <-> Squircle morph) */}
               <div className="mt-4 space-y-3">
-                <div ref={dayStripRef} className="scroll-fade-x overflow-x-auto pb-1 pt-0.5">
+                <div
+                  ref={dayStripRef}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Recent 7 days mood strip"
+                  className="scroll-fade-x overflow-x-auto pb-1 pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                >
                   <div
                     className="grid min-w-[332px] grid-cols-7 gap-1.5 px-0.5 sm:min-w-0 sm:gap-2"
                     role="group"

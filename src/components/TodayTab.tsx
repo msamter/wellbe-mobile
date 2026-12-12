@@ -328,9 +328,9 @@ const QuickResetDeckCarousel: React.FC<QuickResetDeckCarouselProps> = React.memo
                 {activeDeckProtocol.ctaLabel}
               </ExpressiveButton>
 
-              {/* Accessible step indicators with 44px vertical touch target */}
+              {/* Accessible step indicators with full 44x44px touch targets */}
               <div
-                className="flex items-center"
+                className="-mr-2 flex items-center"
                 role="group"
                 aria-label="Quick reset deck slides"
               >
@@ -342,7 +342,7 @@ const QuickResetDeckCarousel: React.FC<QuickResetDeckCarouselProps> = React.memo
                     aria-pressed={idx === safeDeckIndex}
                     aria-label={`Protocol ${idx + 1}: ${p.shortTitle}`}
                     onClick={() => setDeckIndex(idx)}
-                    className="flex min-h-[44px] min-w-[28px] items-center justify-center rounded-lg"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg"
                   >
                     <span
                       aria-hidden="true"
