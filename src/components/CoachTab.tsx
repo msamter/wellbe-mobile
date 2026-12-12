@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
@@ -12,9 +12,15 @@ import {
   Watch,
   Wind,
 } from 'lucide-react';
-import { AppSettings, CoachMessage, MoodEntry, ResetProtocol } from '../types/wellbe';
+import {
+  AppSettings,
+  CoachMessage,
+  DailyBiometrics,
+  MoodEntry,
+  ResetProtocol,
+} from '../types/wellbe';
 import { RESET_PROTOCOLS } from '../data/wellbeData';
-import { TrendsAnalytics } from '../utils/analytics';
+import { TrendsAnalytics, computeAnalytics } from '../utils/analytics';
 import { useDragToScroll } from '../hooks/useDragToScroll';
 import { speakCalmFemaleVoice, stopCalmVoice } from '../utils/voiceover';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
@@ -27,7 +33,7 @@ import { ExpressiveButton } from './ExpressiveControls';
 interface CoachTabProps {
   isActive?: boolean;
   messages: CoachMessage[];
-  analytics: TrendsAnalytics; // Always 7-day baseline context
+  biometrics: DailyBiometrics[];
   entries: MoodEntry[];
   settings: AppSettings;
   onAddMessage: (msg: CoachMessage) => void;
@@ -343,7 +349,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
   ({
     isActive = true,
     messages,
-    analytics,
+    biometrics,
     entries,
     settings,
     onAddMessage,
@@ -351,6 +357,16 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     onLaunchProtocol,
     onOpenTherapistSummary,
   }) => {
+    const lastAnalyticsRef = useRef<TrendsAnalytics | null>(null);
+    const analytics = useMemo(() => {
+      if (!isActive && lastAnalyticsRef.current) {
+        return lastAnalyticsRef.current;
+      }
+      const next = computeAnalytics(entries, biometrics, 7);
+      lastAnalyticsRef.current = next;
+      return next;
+    }, [isActive, entries, biometrics]);
+
     const osReduced = useReducedMotion();
     const effectiveReduceMotion = Boolean(osReduced || settings.reduceMotion);
     const [promptSetIdx, setPromptSetIdx] = useState(0);

@@ -37,7 +37,7 @@ import {
   getDayWindowFromHour,
   toLocalDateKey,
 } from './data/wellbeData';
-import { computeActiveStreak, computeAnalytics } from './utils/analytics';
+import { computeActiveStreak } from './utils/streak';
 import {
   safeReadStorage,
   safeWriteStorage,
@@ -702,41 +702,13 @@ export default function App() {
     disabled: isAnyOverlayOpen || activeTab === 'coach',
   });
 
-  // Live memoized analytics: compute lightweight streak for Today, and compute heavy
-  // 7D/30D correlation/heatmap analytics lazily only when Trends, Coach, or Therapist Summary is active.
+  // Lightweight streak for Today; heavy 7D/30D correlation/heatmap analytics
+  // are computed lazily inside the split TrendsTab, CoachTab, and TherapistSummaryModal chunks.
   const deferredEntries = useDeferredValue(entries);
   const activeStreak = useMemo(
     () => computeActiveStreak(deferredEntries),
     [deferredEntries]
   );
-
-  const isAnalytics7DVisible =
-    activeTab === 'coach' ||
-    ((activeTab === 'trends' || therapistModalOpen) && rangeDays === 7);
-  const isAnalytics30DVisible =
-    (activeTab === 'trends' || therapistModalOpen) && rangeDays === 30;
-
-  const lastAnalytics7DRef = useRef<ReturnType<typeof computeAnalytics> | null>(null);
-  const lastAnalytics30DRef = useRef<ReturnType<typeof computeAnalytics> | null>(null);
-
-  const analytics7D = useMemo(() => {
-    if (!isAnalytics7DVisible) {
-      return lastAnalytics7DRef.current;
-    }
-    const next = computeAnalytics(deferredEntries, biometrics, 7);
-    lastAnalytics7DRef.current = next;
-    return next;
-  }, [isAnalytics7DVisible, deferredEntries, biometrics]);
-
-  const analytics = useMemo(() => {
-    if (rangeDays === 7) return analytics7D;
-    if (!isAnalytics30DVisible) {
-      return lastAnalytics30DRef.current;
-    }
-    const next = computeAnalytics(deferredEntries, biometrics, 30);
-    lastAnalytics30DRef.current = next;
-    return next;
-  }, [analytics7D, isAnalytics30DVisible, deferredEntries, biometrics, rangeDays]);
 
   const todayBio = useMemo(() => {
     const key = toLocalDateKey(new Date());
@@ -1567,7 +1539,7 @@ export default function App() {
             </div>
           )}
 
-          {mountedTabs.trends && analytics && (
+          {mountedTabs.trends && (
             <div
               id="tabpanel-trends"
               role="tabpanel"
@@ -1582,7 +1554,8 @@ export default function App() {
                 <Suspense fallback={<ExpressiveTabSkeleton variant="trends" />}>
                   <TrendsTab
                     isActive={activeTab === 'trends'}
-                    analytics={analytics}
+                    entries={deferredEntries}
+                    biometrics={biometrics}
                     rangeDays={rangeDays}
                     settings={effectiveSettings}
                     wearableSensors={wearables.sensors}
@@ -1596,7 +1569,7 @@ export default function App() {
             </div>
           )}
 
-          {mountedTabs.coach && analytics7D && (
+          {mountedTabs.coach && (
             <div
               id="tabpanel-coach"
               role="tabpanel"
@@ -1616,8 +1589,8 @@ export default function App() {
                   <CoachTab
                     isActive={activeTab === 'coach'}
                     messages={coachMessages}
-                    analytics={analytics7D}
-                    entries={entries}
+                    biometrics={biometrics}
+                    entries={deferredEntries}
                     settings={effectiveSettings}
                     onAddMessage={handleAddCoachMessage}
                     onClearChat={handleClearCoach}
@@ -1714,10 +1687,11 @@ export default function App() {
           />
         )}
 
-        {therapistModalOpen && analytics && (
+        {therapistModalOpen && (
           <TherapistSummaryModal
-            analytics={analytics}
             entries={entries}
+            biometrics={biometrics}
+            rangeDays={rangeDays}
             onClose={() => setTherapistModalOpen(false)}
           />
         )}

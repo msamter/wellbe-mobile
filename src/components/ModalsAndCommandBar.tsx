@@ -23,6 +23,7 @@ import {
 import {
   AppTab,
   ContextTag,
+  DailyBiometrics,
   EmotionDef,
   MoodEntry,
   NudgeWindow,
@@ -34,8 +35,8 @@ import { EMOTIONS_16, RESET_PROTOCOLS, toLocalDateKey } from '../data/wellbeData
 import { AffectiveGlyph } from './AffectiveGlyphs';
 import { CompactEmotionMatrix } from './CompactEmotionMatrix';
 import {
-  TrendsAnalytics,
   buildTherapistSummaryText,
+  computeAnalytics,
   downloadFile,
 } from '../utils/analytics';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -834,14 +835,16 @@ export const NudgesModal: React.FC<NudgesModalProps> = ({
    4. Therapist Summary Modal (Printable & Copyable Clinical Overview)
    ========================================================================== */
 interface TherapistSummaryModalProps {
-  analytics: TrendsAnalytics;
   entries: MoodEntry[];
+  biometrics: DailyBiometrics[];
+  rangeDays: 7 | 30;
   onClose: () => void;
 }
 
 export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
-  analytics,
   entries,
+  biometrics,
+  rangeDays,
   onClose,
 }) => {
   const a11y = useAccessibility();
@@ -852,6 +855,10 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
 
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimerRef = useRef<number | null>(null);
+  const analytics = useMemo(
+    () => computeAnalytics(entries, biometrics, rangeDays),
+    [entries, biometrics, rangeDays]
+  );
   const summaryText = useMemo(
     () => buildTherapistSummaryText(analytics, entries),
     [analytics, entries]

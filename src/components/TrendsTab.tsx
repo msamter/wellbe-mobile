@@ -13,8 +13,13 @@ import {
   YAxis,
 } from 'recharts';
 import { ChevronDown, ChevronUp, FileText, Sparkles } from 'lucide-react';
-import { AppSettings } from '../types/wellbe';
-import { CorrelationStats, DaySummaryPoint, TrendsAnalytics } from '../utils/analytics';
+import { AppSettings, DailyBiometrics, MoodEntry } from '../types/wellbe';
+import {
+  CorrelationStats,
+  DaySummaryPoint,
+  TrendsAnalytics,
+  computeAnalytics,
+} from '../utils/analytics';
 import { WearableSensors } from '../utils/wearablesStorage';
 import { BurnoutGauge } from './BurnoutGauge';
 import { getQuadrantStyle } from './AffectiveGlyphs';
@@ -162,7 +167,8 @@ function buildFriendlyPatternCopy(
 
 interface TrendsTabProps {
   isActive?: boolean;
-  analytics: TrendsAnalytics;
+  entries: MoodEntry[];
+  biometrics: DailyBiometrics[];
   rangeDays: 7 | 30;
   settings: AppSettings;
   wearableSensors: WearableSensors;
@@ -175,7 +181,8 @@ interface TrendsTabProps {
 export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
   ({
     isActive = true,
-    analytics,
+    entries,
+    biometrics,
     rangeDays,
     settings,
     wearableSensors,
@@ -184,6 +191,16 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
     onOpenWearableSettings,
     onLaunchBreathingReset,
   }) => {
+    const lastAnalyticsRef = useRef<TrendsAnalytics | null>(null);
+    const analytics = useMemo(() => {
+      if (!isActive && lastAnalyticsRef.current) {
+        return lastAnalyticsRef.current;
+      }
+      const next = computeAnalytics(entries, biometrics, rangeDays);
+      lastAnalyticsRef.current = next;
+      return next;
+    }, [isActive, entries, biometrics, rangeDays]);
+
     const a11y = useAccessibility();
     const osReduced = useReducedMotion();
     const reduceMotion = Boolean(osReduced || a11y.reduceMotion || settings.reduceMotion);
