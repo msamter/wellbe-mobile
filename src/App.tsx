@@ -707,22 +707,33 @@ export default function App() {
     [deferredEntries]
   );
 
-  const needsAnalytics7D =
-    mountedTabs.coach ||
-    ((mountedTabs.trends || therapistModalOpen) && rangeDays === 7);
-  const needsAnalytics30D =
-    (mountedTabs.trends || therapistModalOpen) && rangeDays === 30;
+  const isAnalytics7DVisible =
+    activeTab === 'coach' ||
+    ((activeTab === 'trends' || therapistModalOpen) && rangeDays === 7);
+  const isAnalytics30DVisible =
+    (activeTab === 'trends' || therapistModalOpen) && rangeDays === 30;
 
-  const analytics7D = useMemo(
-    () => (needsAnalytics7D ? computeAnalytics(deferredEntries, biometrics, 7) : null),
-    [needsAnalytics7D, deferredEntries, biometrics]
-  );
+  const lastAnalytics7DRef = useRef<ReturnType<typeof computeAnalytics> | null>(null);
+  const lastAnalytics30DRef = useRef<ReturnType<typeof computeAnalytics> | null>(null);
+
+  const analytics7D = useMemo(() => {
+    if (!isAnalytics7DVisible) {
+      return lastAnalytics7DRef.current;
+    }
+    const next = computeAnalytics(deferredEntries, biometrics, 7);
+    lastAnalytics7DRef.current = next;
+    return next;
+  }, [isAnalytics7DVisible, deferredEntries, biometrics]);
 
   const analytics = useMemo(() => {
     if (rangeDays === 7) return analytics7D;
-    if (!needsAnalytics30D) return null;
-    return computeAnalytics(deferredEntries, biometrics, 30);
-  }, [analytics7D, needsAnalytics30D, deferredEntries, biometrics, rangeDays]);
+    if (!isAnalytics30DVisible) {
+      return lastAnalytics30DRef.current;
+    }
+    const next = computeAnalytics(deferredEntries, biometrics, 30);
+    lastAnalytics30DRef.current = next;
+    return next;
+  }, [analytics7D, isAnalytics30DVisible, deferredEntries, biometrics, rangeDays]);
 
   const todayBio = useMemo(() => {
     const key = toLocalDateKey(new Date());
@@ -730,17 +741,26 @@ export default function App() {
   }, [biometrics]);
   const latestEntry = entries[0] ?? null;
 
-  // Derive live Predictive Nudge window averages directly from local entries (no static hardcoded strings)
+  // Derive live Predictive Nudge window averages in a single pass over local entries
   const liveNudges = useMemo<NudgeWindow[]>(() => {
-    const windowStats = (targetWindows: Array<'morn' | 'mid' | 'aft' | 'eve'>) => {
-      const matching = deferredEntries.filter((e) => targetWindows.includes(e.dayWindow));
-      if (matching.length === 0) return { count: 0, avg: null as number | null };
-      const sum = matching.reduce((acc, e) => acc + e.score, 0);
-      return {
-        count: matching.length,
-        avg: Number((sum / matching.length).toFixed(1)),
-      };
+    const buckets = {
+      morning: { sum: 0, count: 0 },
+      afternoon: { sum: 0, count: 0 },
+      evening: { sum: 0, count: 0 },
     };
+    for (let i = 0; i < deferredEntries.length; i += 1) {
+      const e = deferredEntries[i];
+      if (e.dayWindow === 'morn') {
+        buckets.morning.sum += e.score;
+        buckets.morning.count += 1;
+      } else if (e.dayWindow === 'mid' || e.dayWindow === 'aft') {
+        buckets.afternoon.sum += e.score;
+        buckets.afternoon.count += 1;
+      } else {
+        buckets.evening.sum += e.score;
+        buckets.evening.count += 1;
+      }
+    }
 
     return nudges.map((nudge) => {
       const hour = Number(nudge.time.split(':')[0]);
@@ -748,17 +768,16 @@ export default function App() {
       const isAfternoon =
         nudge.id === 'nudge-afternoon' ||
         (Number.isFinite(hour) && hour >= 12 && hour < 20);
-      const targetWindows: Array<'morn' | 'mid' | 'aft' | 'eve'> = isMorning
-        ? ['morn']
-        : isAfternoon
-          ? ['mid', 'aft']
-          : ['eve'];
       const windowLabel = isMorning
         ? 'morning'
         : isAfternoon
           ? 'afternoon'
           : 'evening';
-      const stats = windowStats(targetWindows);
+      const bucket = buckets[windowLabel];
+      const stats =
+        bucket.count > 0
+          ? { count: bucket.count, avg: Number((bucket.sum / bucket.count).toFixed(1)) }
+          : { count: 0, avg: null as number | null };
 
       if (stats.count === 0 || stats.avg === null) {
         return {

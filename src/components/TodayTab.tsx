@@ -85,9 +85,30 @@ const LiveDateTimeLine: React.FC<{ isActive: boolean }> = React.memo(({ isActive
 
   useEffect(() => {
     if (!isActive) return;
-    setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 30000);
-    return () => window.clearInterval(timer);
+    let timer: number | null = null;
+
+    const start = () => {
+      if (timer !== null) return;
+      setNow(new Date());
+      timer = window.setInterval(() => setNow(new Date()), 30000);
+    };
+    const stop = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+
+    if (!document.hidden) start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [isActive]);
 
   const formattedDate = LIVE_DATE_FMT.format(now);

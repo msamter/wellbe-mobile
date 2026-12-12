@@ -276,6 +276,57 @@ const CoachTelemetrySidebar: React.FC<CoachTelemetrySidebarProps> = React.memo(
 );
 CoachTelemetrySidebar.displayName = 'CoachTelemetrySidebar';
 
+interface CoachComposerFormProps {
+  isSending: boolean;
+  plainLanguage: boolean;
+  onSendPrompt: (text: string) => void;
+}
+
+const CoachComposerForm: React.FC<CoachComposerFormProps> = React.memo(
+  ({ isSending, plainLanguage, onSendPrompt }) => {
+    const [input, setInput] = useState('');
+
+    const handleSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      const trimmed = input.trim();
+      if (!trimmed || isSending) return;
+      setInput('');
+      onSendPrompt(trimmed);
+    };
+
+    return (
+      <form
+        onSubmit={handleSubmit}
+        className="mt-2 flex shrink-0 items-center gap-2 border-t border-[var(--border-hairline)] pt-2.5 sm:mt-2.5"
+      >
+        <label htmlFor="coach-composer-input" className="sr-only">
+          Message WELLBE+ Coach
+        </label>
+        <input
+          id="coach-composer-input"
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          disabled={isSending}
+          placeholder="Ask about moods, sleep, or a quick reset..."
+          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+        />
+        <ExpressiveButton
+          type="submit"
+          variant="filled"
+          size="md"
+          disabled={isSending || !input.trim()}
+          leadingIcon={<Send className="h-4 w-4" />}
+          aria-label="Send message to WELLBE+ Coach"
+        >
+          <span className={plainLanguage ? 'inline' : 'hidden sm:inline'}>Send</span>
+        </ExpressiveButton>
+      </form>
+    );
+  }
+);
+CoachComposerForm.displayName = 'CoachComposerForm';
+
 export const CoachTab: React.FC<CoachTabProps> = React.memo(
   ({
     isActive = true,
@@ -288,7 +339,6 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     onLaunchProtocol,
     onOpenTherapistSummary,
   }) => {
-    const [input, setInput] = useState('');
     const [promptSetIdx, setPromptSetIdx] = useState(0);
     const [isSending, setIsSending] = useState(false);
     const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -298,6 +348,8 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     const scrollRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
     const requestGenRef = useRef(0);
+    const latestSendStateRef = useRef({ messages, analytics, entries, isSending, onAddMessage });
+    latestSendStateRef.current = { messages, analytics, entries, isSending, onAddMessage };
     useDragToScroll(scrollRef, { axis: 'y' });
 
     useEffect(() => {
@@ -349,9 +401,10 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       onClearChat();
     };
 
-    const sendPrompt = async (text: string) => {
+    const sendPrompt = useCallback(async (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || isSending) return;
+      const snap = latestSendStateRef.current;
+      if (!trimmed || snap.isSending) return;
 
       setMobileView('chat');
       requestGenRef.current += 1;
@@ -366,31 +419,31 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
         content: trimmed,
         timestamp: new Date().toISOString(),
       };
-      onAddMessage(userMsg);
-      setInput('');
+      snap.onAddMessage(userMsg);
       setIsSending(true);
 
-      const historyPayload = [...messages.filter((m) => !m.isError), userMsg]
+      const historyPayload = [...snap.messages.filter((m) => !m.isError), userMsg]
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.content }));
 
+      const { analytics: curAnalytics, entries: curEntries } = snap;
       const contextSummary = {
-        rangeLabel: analytics.rangeLabel,
-        totalLogged: analytics.totalLoggedAllTime,
-        avgScore: analytics.avgScore ?? 3.0,
-        avgState: analytics.avgStateLabel,
-        streakDays: analytics.activeStreak,
-        burnoutScore: analytics.burnoutScore,
-        burnoutZone: analytics.burnoutZone,
-        avgSleepHours: analytics.avgSleepHours,
-        avgSleepQuality: analytics.avgSleepQuality,
-        avgHrv: analytics.avgHrvMs,
-        avgRestingHr: analytics.avgRestingHr,
+        rangeLabel: curAnalytics.rangeLabel,
+        totalLogged: curAnalytics.totalLoggedAllTime,
+        avgScore: curAnalytics.avgScore ?? 3.0,
+        avgState: curAnalytics.avgStateLabel,
+        streakDays: curAnalytics.activeStreak,
+        burnoutScore: curAnalytics.burnoutScore,
+        burnoutZone: curAnalytics.burnoutZone,
+        avgSleepHours: curAnalytics.avgSleepHours,
+        avgSleepQuality: curAnalytics.avgSleepQuality,
+        avgHrv: curAnalytics.avgHrvMs,
+        avgRestingHr: curAnalytics.avgRestingHr,
         topDriver:
-          analytics.topUpliftingDriver && analytics.topUpliftingDriver.avgScore !== null
-            ? `${analytics.topUpliftingDriver.tag} (${analytics.topUpliftingDriver.avgScore.toFixed(1)}/5.0 across ${analytics.topUpliftingDriver.count} logs)`
+          curAnalytics.topUpliftingDriver && curAnalytics.topUpliftingDriver.avgScore !== null
+            ? `${curAnalytics.topUpliftingDriver.tag} (${curAnalytics.topUpliftingDriver.avgScore.toFixed(1)}/5.0 across ${curAnalytics.topUpliftingDriver.count} logs)`
             : 'No context drivers logged yet',
-        recentEntries: entries.slice(0, 8).map((e) => ({
+        recentEntries: curEntries.slice(0, 8).map((e) => ({
           date: e.dateKey,
           emotion: e.emotionLabel,
           score: e.score,
@@ -421,7 +474,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
           throw new Error(data?.error || `Request failed with status ${res.status}`);
         }
 
-        onAddMessage({
+        latestSendStateRef.current.onAddMessage({
           id: `assistant-${Date.now()}`,
           role: 'assistant',
           content: data.reply,
@@ -439,7 +492,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
           err instanceof Error
             ? err.message
             : 'Unable to connect to WELLBE+ Coach right now.';
-        onAddMessage({
+        latestSendStateRef.current.onAddMessage({
           id: `error-${Date.now()}`,
           role: 'assistant',
           content: errorMessage,
@@ -452,12 +505,14 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
           setIsSending(false);
         }
       }
-    };
+    }, []);
 
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      void sendPrompt(input);
-    };
+    const handleSendPrompt = useCallback(
+      (text: string) => {
+        void sendPrompt(text);
+      },
+      [sendPrompt]
+    );
 
     const activeSuggestions = PROMPT_SETS[promptSetIdx];
 
@@ -642,34 +697,12 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
               </AnimatePresence>
             </div>
 
-            {/* Pinned Message Composer (always visible inside the single viewport) */}
-            <form
-              onSubmit={handleSubmit}
-              className="mt-2 flex shrink-0 items-center gap-2 border-t border-[var(--border-hairline)] pt-2.5 sm:mt-2.5"
-            >
-              <label htmlFor="coach-composer-input" className="sr-only">
-                Message WELLBE+ Coach
-              </label>
-              <input
-                id="coach-composer-input"
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                disabled={isSending}
-                placeholder="Ask about moods, sleep, or a quick reset..."
-                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
-              />
-              <ExpressiveButton
-                type="submit"
-                variant="filled"
-                size="md"
-                disabled={isSending || !input.trim()}
-                leadingIcon={<Send className="h-4 w-4" />}
-                aria-label="Send message to WELLBE+ Coach"
-              >
-                <span className={settings.plainLanguage ? 'inline' : 'hidden sm:inline'}>Send</span>
-              </ExpressiveButton>
-            </form>
+            {/* Pinned Message Composer (isolated state so keystrokes never re-render chat history) */}
+            <CoachComposerForm
+              isSending={isSending}
+              plainLanguage={settings.plainLanguage}
+              onSendPrompt={handleSendPrompt}
+            />
           </section>
 
           {/* Live Factual Telemetry Context Sidebar (memoized against message/input updates) */}
