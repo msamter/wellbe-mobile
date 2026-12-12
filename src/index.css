@@ -3908,6 +3908,11 @@ a[href],
 
 /* 20.6 Micro-Press Compression on Cards & Rows (motion/react fastSpatial owns .wb-emotion-tile transform & shape morph) */
 /* Pure-CSS Mood Log row glyph morph on hover (eliminates React state re-renders per row hover) */
+.wb-log-day-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
 .wb-log-row-glyph {
   border: 1px solid var(--glyph-border);
   border-radius: 12px;

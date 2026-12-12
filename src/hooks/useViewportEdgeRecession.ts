@@ -355,9 +355,13 @@ export function useViewportEdgeRecession(
 
     triggerRecalcRef.current = scheduleFullRecalc;
 
-    const onScroll = () => scheduleFrame();
+    const onScroll = () => {
+      if (optionsRef.current.disabled) return;
+      scheduleFrame();
+    };
     const onResize = () => {
       needsMetricsRefresh = true;
+      if (optionsRef.current.disabled) return;
       scheduleFrame();
     };
 
