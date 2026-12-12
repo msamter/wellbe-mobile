@@ -1125,6 +1125,12 @@ html[data-high-contrast="true"] .wb-dock-tile-active {
   -webkit-tap-highlight-color: transparent;
 }
 
+.wb-dock-tile:focus-visible,
+.wb-dock-tile-active:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
 .wb-dock-label {
   display: block;
   max-width: 100%;
@@ -1168,6 +1174,14 @@ html[data-reading-comfort="true"] .wb-dock-label {
 .wb-settings-pane [role="radio"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+.wb-settings-pane :is(button, a, input, textarea, select, [role="switch"], [role="tab"], [role="radio"]):focus-visible {
+  outline-offset: 1px;
+}
+
+.wb-pane-toggle-switch:focus-visible {
+  outline-offset: -2px;
 }
 
 .wb-pane-grid-2 {

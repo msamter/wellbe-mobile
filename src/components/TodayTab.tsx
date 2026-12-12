@@ -1086,6 +1086,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         if (e.key === 'Escape' && isInspectExpanded) {
           e.preventDefault();
           setIsInspectExpanded(false);
+          infoToggleBtnRef.current?.focus({ preventScroll: true });
         }
       },
       [latestEntry, isInspectExpanded]
@@ -1285,7 +1286,6 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
             {/* Latest Emotion Card (2px Active Outline + Finite 8s Ambient Glow + Inside-Box Definition & Physical Cues) */}
             <section
               aria-label="Latest logged emotion"
-              tabIndex={latestEntry ? 0 : undefined}
               data-edge-recede=""
               data-has-emotion={latestEntry ? 'true' : 'false'}
               data-blended="false"

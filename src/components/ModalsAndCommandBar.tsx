@@ -1152,7 +1152,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             data-autofocus="true"
             type="text"
             role="combobox"
-            aria-expanded="true"
+            aria-expanded={actions.length > 0}
             aria-controls="command-bar-listbox"
             aria-autocomplete="list"
             aria-activedescendant={activeOptionId}
@@ -1198,6 +1198,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   }}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={highlighted}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
