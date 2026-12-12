@@ -202,6 +202,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       <motion.nav
         aria-label="Primary navigation"
         aria-hidden={locked || undefined}
+        inert={locked}
         data-locked={locked ? 'true' : 'false'}
         data-visible={isVisible ? 'true' : 'false'}
         data-no-drag-scroll="true"

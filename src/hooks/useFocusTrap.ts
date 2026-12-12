@@ -33,6 +33,15 @@ function releaseScrollLock(): void {
   }
 }
 
+function isElementFocusable(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  if (el.matches(':disabled')) return false;
+  if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  return el.getClientRects().length > 0;
+}
+
 /**
  * WCAG 2.2 Dialog Focus Trap:
  * - Reference-counted scroll lock (never leaves body/html permanently locked across stacked or rapid modal transitions)
@@ -62,13 +71,13 @@ export function useFocusTrap(
       const container = containerRef.current;
       if (!container) return;
       const autoFocused = container.querySelector<HTMLElement>('[data-autofocus="true"]');
-      if (autoFocused) {
+      if (autoFocused && isElementFocusable(autoFocused)) {
         autoFocused.focus({ preventScroll: true });
         return;
       }
       const focusables = Array.from(
         container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null);
+      ).filter(isElementFocusable);
       if (focusables.length > 0) {
         focusables[0].focus({ preventScroll: true });
       } else {
@@ -93,7 +102,7 @@ export function useFocusTrap(
 
       const focusables = Array.from(
         container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null);
+      ).filter(isElementFocusable);
 
       if (focusables.length === 0) {
         e.preventDefault();
@@ -125,16 +134,13 @@ export function useFocusTrap(
       const idx = modalStack.lastIndexOf(modalId);
       if (idx !== -1) modalStack.splice(idx, 1);
       releaseScrollLock();
-      if (
-        previouslyFocused &&
-        document.contains(previouslyFocused) &&
-        !previouslyFocused.closest('[hidden], [inert]') &&
-        previouslyFocused.offsetParent !== null
-      ) {
+      if (previouslyFocused && isElementFocusable(previouslyFocused)) {
         previouslyFocused.focus({ preventScroll: true });
       } else {
         const main = document.getElementById('main-content');
-        main?.focus({ preventScroll: true });
+        if (main && !main.inert) {
+          main.focus({ preventScroll: true });
+        }
       }
     };
   }, [containerRef, active]);

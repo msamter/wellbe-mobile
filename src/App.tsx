@@ -669,12 +669,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Global mouse click-and-drag swipe-to-scroll (cancels momentum immediately on tab switch or overlay change)
-  const isAnyOverlayOpen =
+  // Active overlay state (excludes exit-animation mount flags so focus restoration
+  // on close can immediately return focus to triggers in <main>, <header>, or the dock)
+  const isOverlayActive =
     quickSheetOpen ||
-    quickSheetMounted ||
     Boolean(settingsTab) ||
-    settingsDrawerMounted ||
     nudgesModalOpen ||
     therapistModalOpen ||
     commandOpen ||
@@ -682,6 +681,10 @@ export default function App() {
     handoffNoteOpen ||
     Boolean(routineBuilderTarget) ||
     Boolean(activePlayer);
+
+  // Global mouse click-and-drag swipe-to-scroll (cancels momentum immediately on tab switch or overlay change)
+  const isAnyOverlayOpen =
+    isOverlayActive || quickSheetMounted || settingsDrawerMounted;
 
   const mainContentRef = useRef<HTMLElement | null>(null);
   const overscrollStageRef = useRef<HTMLDivElement | null>(null);
@@ -1362,7 +1365,12 @@ export default function App() {
       }`}
     >
       {/* WCAG 2.2 Skip Link */}
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        className="skip-link"
+        tabIndex={isOverlayActive ? -1 : undefined}
+        aria-hidden={isOverlayActive || undefined}
+      >
         Skip to main content
       </a>
 
@@ -1377,6 +1385,8 @@ export default function App() {
       <header
         data-top-utility-bar="true"
         data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
+        inert={isFullScreenModalOpen}
+        aria-hidden={isFullScreenModalOpen || undefined}
         style={{
           zIndex: isTopOverlayMounted
             ? 'calc(var(--z-modal) + 2)'
@@ -1453,6 +1463,8 @@ export default function App() {
         ref={mainContentRef}
         id="main-content"
         tabIndex={-1}
+        inert={isOverlayActive}
+        aria-hidden={isOverlayActive || undefined}
         className={`mx-auto w-full max-w-7xl px-3.5 focus:outline-none sm:px-6 ${
           activeTab === 'coach'
             ? 'pt-safe-header-coach pb-safe-coach flex min-h-0 flex-1 flex-col overflow-hidden'
@@ -1631,7 +1643,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onQuickCheckIn={handleToggleQuickSheet}
-        locked={isAnyOverlayOpen}
+        locked={isOverlayActive}
         plainLanguage={a11y.plainLanguage}
         quickCheckInOpen={quickSheetOpen}
         reduceMotion={a11y.reduceMotion}
