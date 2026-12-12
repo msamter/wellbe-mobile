@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useAccessibility } from '../context/AccessibilityContext';
 import {
   getM3Spring,
@@ -29,7 +29,9 @@ export const ExpressiveSkeletonBone: React.FC<ExpressiveSkeletonBoneProps> = ({
   className = '',
   style,
 }) => {
+  const osReduced = useReducedMotion();
   const { reduceMotion, calmMode } = useAccessibility();
+  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
 
   return (
     <div
@@ -44,7 +46,7 @@ export const ExpressiveSkeletonBone: React.FC<ExpressiveSkeletonBoneProps> = ({
         ...style,
       }}
     >
-      {!reduceMotion && (
+      {!effectiveReduceMotion && (
         <motion.div
           initial={{ x: '-100%' }}
           animate={{ x: '100%' }}
@@ -94,21 +96,46 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
   label = 'Loading',
   className = '',
 }) => {
+  const osReduced = useReducedMotion();
   const { reduceMotion, calmMode } = useAccessibility();
+  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
   const [step, setStep] = useState(0);
 
   useEffect(() => {
-    if (reduceMotion) return;
+    if (effectiveReduceMotion) return;
     const intervalMs = calmMode ? 950 : 650;
-    const id = window.setInterval(() => {
-      setStep((prev) => (prev + 1) % MORPH_SHAPES.length);
-    }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [reduceMotion, calmMode]);
+    let id: number | null = null;
 
-  const current = reduceMotion ? MORPH_SHAPES[1] : MORPH_SHAPES[step];
+    const start = () => {
+      if (id !== null || document.hidden) return;
+      id = window.setInterval(() => {
+        setStep((prev) => (prev + 1) % MORPH_SHAPES.length);
+      }, intervalMs);
+    };
+
+    const stop = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+
+    start();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [effectiveReduceMotion, calmMode]);
+
+  const current = effectiveReduceMotion ? MORPH_SHAPES[1] : MORPH_SHAPES[step];
   const spring = getM3Spring('fastSpatial', {
-    reduceMotion,
+    reduceMotion: effectiveReduceMotion,
     calmMode,
   });
 
@@ -126,7 +153,7 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
     >
       <motion.div
         animate={
-          reduceMotion
+          effectiveReduceMotion
             ? { borderRadius: '10px', scale: 1, rotate: 0 }
             : {
                 borderRadius: current.borderRadius,
@@ -155,17 +182,19 @@ export const ExpressiveCardSkeleton: React.FC<{
   mediaHeight?: number;
   compact?: boolean;
 }> = ({ showMedia = true, mediaHeight = 124, compact = false }) => {
+  const osReduced = useReducedMotion();
   const { reduceMotion, calmMode } = useAccessibility();
+  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
   const transition = getM3Spring('defaultEffects', {
-    reduceMotion,
+    reduceMotion: effectiveReduceMotion,
     calmMode,
   });
 
   return (
     <motion.div
-      initial={reduceMotion ? false : { opacity: 0 }}
+      initial={effectiveReduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={reduceMotion ? undefined : { opacity: 0, scale: 0.97 }}
+      exit={effectiveReduceMotion ? undefined : { opacity: 0, scale: 0.97 }}
       transition={transition}
       className="wb-surface flex flex-col border border-[var(--border-hairline)]"
       style={{
@@ -217,16 +246,18 @@ export const ExpressiveStaggerReveal: React.FC<{
   className?: string;
   children: React.ReactNode;
 }> = ({ index = 0, className = '', children }) => {
+  const osReduced = useReducedMotion();
   const { reduceMotion, calmMode } = useAccessibility();
+  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
   const transition = getM3Spring('defaultSpatial', {
-    reduceMotion,
+    reduceMotion: effectiveReduceMotion,
     calmMode,
-    delay: reduceMotion ? 0 : Math.min(index, 6) * 0.06,
+    delay: effectiveReduceMotion ? 0 : Math.min(index, 6) * 0.06,
   });
 
   return (
     <motion.div
-      initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
+      initial={effectiveReduceMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={transition}
       className={className}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LayoutGroup, motion } from 'motion/react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
   Layers,
@@ -187,12 +187,15 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       tabRefs.current[nextIdx]?.focus();
     };
 
+    const osReduced = useReducedMotion();
+    const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
+
     const fastSpring = getM3Spring('fastSpatial', {
-      reduceMotion,
+      reduceMotion: effectiveReduceMotion,
       calmMode,
     });
     const dockSpring = getM3Spring('defaultSpatial', {
-      reduceMotion,
+      reduceMotion: effectiveReduceMotion,
       calmMode,
     });
 
@@ -207,7 +210,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
         data-visible={isVisible ? 'true' : 'false'}
         data-no-drag-scroll="true"
         onFocus={() => setScrollVisible(true)}
-        initial={reduceMotion ? false : { y: 80, opacity: 0 }}
+        initial={effectiveReduceMotion ? false : { y: 80, opacity: 0 }}
         animate={{
           y: isVisible ? 0 : 104,
           opacity: isVisible ? (locked ? 0.45 : 1) : 0,
@@ -254,7 +257,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
                       onSelectTab(tab.id);
                     }}
                     onKeyDown={(e) => handleKeyDown(e, idx)}
-                    whileTap={reduceMotion || locked ? undefined : { scale: 0.92 }}
+                    whileTap={effectiveReduceMotion || locked ? undefined : { scale: 0.92 }}
                     animate={{
                       // Signature M3 Expressive morph: Pill (999px) when idle -> Squircle (18px) when active
                       borderRadius: isActive ? 18 : 999,
@@ -301,9 +304,9 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
             if (locked) return;
             onQuickCheckIn();
           }}
-          whileHover={reduceMotion || locked ? undefined : { scale: 1.04 }}
+          whileHover={effectiveReduceMotion || locked ? undefined : { scale: 1.04 }}
           whileTap={
-            reduceMotion || locked
+            effectiveReduceMotion || locked
               ? undefined
               : { scale: 0.9, borderRadius: m3Shapes.squircle }
           }

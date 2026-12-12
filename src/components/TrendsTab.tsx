@@ -631,7 +631,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         strokeWidth={2.5}
                         fill="url(#moodAreaFill)"
                         connectNulls
-                        isAnimationActive={!settings.reduceMotion}
+                        isAnimationActive={!reduceMotion}
                         dot={MOOD_AREA_DOT}
                         activeDot={MOOD_AREA_ACTIVE_DOT}
                       />
@@ -1006,7 +1006,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     stroke="var(--q-blue-solid)"
                     radius={BAR_RADIUS}
                     barSize={rangeDays === 7 ? 24 : 8}
-                    isAnimationActive={!settings.reduceMotion}
+                    isAnimationActive={!reduceMotion}
                   />
                   <Line
                     yAxisId="right"
@@ -1016,7 +1016,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     stroke="var(--accent-primary)"
                     strokeWidth={2.5}
                     connectNulls
-                    isAnimationActive={!settings.reduceMotion}
+                    isAnimationActive={!reduceMotion}
                     dot={MOOD_LINE_DOT}
                   />
                 </ComposedChart>

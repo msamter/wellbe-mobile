@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
   MessageSquare,
@@ -351,6 +351,8 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     onLaunchProtocol,
     onOpenTherapistSummary,
   }) => {
+    const osReduced = useReducedMotion();
+    const effectiveReduceMotion = Boolean(osReduced || settings.reduceMotion);
     const [promptSetIdx, setPromptSetIdx] = useState(0);
     const [isSending, setIsSending] = useState(false);
     const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -679,7 +681,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                     key={msg.id}
                     msg={msg}
                     isSpeaking={speakingMsgId === msg.id}
-                    reduceMotion={settings.reduceMotion}
+                    reduceMotion={effectiveReduceMotion}
                     calmMode={settings.calmMode}
                     onToggleSpeak={handleToggleSpeakMessage}
                   />
@@ -690,11 +692,11 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                 {isSending && (
                   <motion.div
                     key="coach-thinking"
-                    initial={settings.reduceMotion ? false : { opacity: 0, y: 10, scale: 0.97 }}
+                    initial={effectiveReduceMotion ? false : { opacity: 0, y: 10, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={settings.reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
+                    exit={effectiveReduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
                     transition={getM3Spring('defaultEffects', {
-                      reduceMotion: settings.reduceMotion,
+                      reduceMotion: effectiveReduceMotion,
                       calmMode: settings.calmMode,
                     })}
                     className="flex items-start"

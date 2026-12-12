@@ -419,13 +419,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
         <span
           className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
           style={{
-            backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--border-strong)',
+            backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--switch-track-off)',
           }}
         >
           <span
             className="inline-block h-4 w-4 rounded-full transition-transform duration-150"
             style={{
-              backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb)',
+              backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb-off)',
               transform: checked ? 'translateX(24px)' : 'translateX(4px)',
             }}
           />

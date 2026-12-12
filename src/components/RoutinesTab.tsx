@@ -563,13 +563,15 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                             style={{
                               backgroundColor: routine.enabled
                                 ? 'var(--accent-primary)'
-                                : 'var(--border-strong)',
+                                : 'var(--switch-track-off)',
                             }}
                           >
                             <span
                               className="inline-block h-3 w-3 rounded-full transition-transform duration-150"
                               style={{
-                                backgroundColor: 'var(--switch-thumb)',
+                                backgroundColor: routine.enabled
+                                  ? 'var(--switch-thumb)'
+                                  : 'var(--switch-thumb-off)',
                                 transform: routine.enabled
                                   ? 'translateX(14px)'
                                   : 'translateX(2px)',
