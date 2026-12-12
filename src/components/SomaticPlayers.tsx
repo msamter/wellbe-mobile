@@ -615,6 +615,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     const trimmed = gratitudeNote.trim();
     if (!trimmed) {
       setGratitudeError('Please enter a short gratitude note before saving.');
+      document.getElementById('gratitude-textarea')?.focus();
       return;
     }
     setGratitudeError('');
@@ -1020,10 +1021,15 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                 }}
                 placeholder="Today I'm grateful for…"
                 aria-invalid={Boolean(gratitudeError)}
+                aria-describedby={gratitudeError ? 'gratitude-textarea-error' : undefined}
                 className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
               />
               {gratitudeError && (
-                <p role="alert" className="text-xs font-medium text-[var(--q-red-fg)]">
+                <p
+                  id="gratitude-textarea-error"
+                  role="alert"
+                  className="text-xs font-medium text-[var(--q-red-fg)]"
+                >
                   {gratitudeError}
                 </p>
               )}

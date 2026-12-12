@@ -297,9 +297,11 @@ const QuickResetDeckCarousel: React.FC<QuickResetDeckCarouselProps> = React.memo
 
         {/* Card stage uses overflow-x-clip with padding so focus-visible rings never clip */}
         <div className="-mx-1 overflow-x-clip px-1 py-1">
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {`${plainLanguage ? 'Calming Exercise' : 'Protocol'} ${safeDeckIndex + 1} of ${TODAY_RESET_DECK.length}: ${activeDeckProtocol.title}`}
+          </span>
           <div
             ref={deckCardRef}
-            aria-live="polite"
             className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
@@ -549,8 +551,8 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
     return (
       <div
         ref={cardRef}
-        role="status"
-        aria-live="polite"
+        role="region"
+        aria-label={`Optional context for logged ${emotionLabel} check-in`}
         data-edge-recede=""
         data-no-drag-scroll="true"
         onKeyDown={handleKeyDown}

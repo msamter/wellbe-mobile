@@ -390,17 +390,25 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
     initial?.steps ?? [{ protocolId: 'breathing', durationMin: 2 }]
   );
   const [validationError, setValidationError] = useState('');
+  const [validationField, setValidationField] = useState<
+    'name' | 'time' | 'weekdays' | 'steps' | null
+  >(null);
+
+  const clearValidation = () => {
+    if (validationError) setValidationError('');
+    if (validationField) setValidationField(null);
+  };
 
   const toggleDay = (d: string) => {
     setWeekdays((prev) =>
       prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]
     );
-    if (validationError) setValidationError('');
+    clearValidation();
   };
 
   const addBlock = (proto: ResetProtocol) => {
     setSteps((prev) => [...prev, { protocolId: proto.id, durationMin: proto.durationMin }]);
-    if (validationError) setValidationError('');
+    clearValidation();
   };
 
   const removeStep = (idx: number) => {
@@ -421,18 +429,26 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
     e.preventDefault();
     if (!name.trim()) {
       setValidationError('Please enter a name for this routine.');
+      setValidationField('name');
+      document.getElementById('routine-name')?.focus();
       return;
     }
     if (!/^\d{2}:\d{2}$/.test(time)) {
       setValidationError('Please select a valid scheduled time.');
+      setValidationField('time');
+      document.getElementById('routine-time')?.focus();
       return;
     }
     if (weekdays.length === 0) {
       setValidationError('Select at least one active weekday.');
+      setValidationField('weekdays');
+      bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (steps.length === 0) {
       setValidationError('Add at least one somatic building block to the sequence.');
+      setValidationField('steps');
+      bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -490,6 +506,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
         <div ref={bodyRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
           {validationError && (
             <div
+              id="routine-builder-error"
               role="alert"
               className="rounded-xl border border-[var(--q-red-border)] bg-[var(--q-red-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--q-red-fg)]"
             >
@@ -512,8 +529,10 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
-                  if (validationError) setValidationError('');
+                  clearValidation();
                 }}
+                aria-invalid={validationField === 'name'}
+                aria-describedby={validationField === 'name' ? 'routine-builder-error' : undefined}
                 placeholder="e.g., Post-Work Transition"
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-sm text-[var(--ink-primary)]"
               />
@@ -529,7 +548,12 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                 id="routine-time"
                 type="time"
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={(e) => {
+                  setTime(e.target.value);
+                  clearValidation();
+                }}
+                aria-invalid={validationField === 'time'}
+                aria-describedby={validationField === 'time' ? 'routine-builder-error' : undefined}
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-sm text-[var(--ink-primary)] tabular-nums"
               />
             </div>

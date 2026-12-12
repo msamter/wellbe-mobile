@@ -155,6 +155,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       const trimmed = gratitudeDraft.trim();
       if (!trimmed) {
         setGratitudeError('Add a short anchor or quiet win before saving.');
+        document.getElementById('routine-gratitude-input')?.focus();
         return;
       }
       setGratitudeError('');
@@ -708,6 +709,8 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                       setGratitudeDraft(e.target.value);
                       if (gratitudeError) setGratitudeError('');
                     }}
+                    aria-invalid={Boolean(gratitudeError)}
+                    aria-describedby={gratitudeError ? 'routine-gratitude-error' : undefined}
                     placeholder={lowEnergyGratitudePlaceholder}
                     className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                   />
@@ -721,7 +724,11 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                   </ExpressiveButton>
                 </div>
                 {gratitudeError && (
-                  <p role="alert" className="text-xs font-medium text-[var(--q-red-fg)]">
+                  <p
+                    id="routine-gratitude-error"
+                    role="alert"
+                    className="text-xs font-medium text-[var(--q-red-fg)]"
+                  >
                     {gratitudeError}
                   </p>
                 )}
