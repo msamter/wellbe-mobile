@@ -11,10 +11,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { motion } from 'motion/react';
 import {
   Settings,
   X,
 } from 'lucide-react';
+import { getM3Spring } from './design/m3ExpressiveTokens';
 import {
   AppSettings,
   AppTab,
@@ -347,6 +349,183 @@ const ToastHost = React.memo(
   })
 );
 ToastHost.displayName = 'ToastHost';
+
+interface TopUtilityBarProps {
+  activeTab: AppTab;
+  isAnyOverlayOpen: boolean;
+  isTopOverlayMounted: boolean;
+  settingsOpen: boolean;
+  plainLanguage: boolean;
+  reduceMotion: boolean;
+  calmMode: boolean;
+  onBrandClick: () => void;
+  onToggleSettings: () => void;
+}
+
+const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
+  ({
+    activeTab,
+    isAnyOverlayOpen,
+    isTopOverlayMounted,
+    settingsOpen,
+    plainLanguage,
+    reduceMotion,
+    calmMode,
+    onBrandClick,
+    onToggleSettings,
+  }) => {
+    const [scrollVisible, setScrollVisible] = useState(true);
+
+    // Always reveal top navbar on tab switch, Coach single-viewport screen, or open overlay
+    useEffect(() => {
+      setScrollVisible(true);
+    }, [activeTab, isTopOverlayMounted, isAnyOverlayOpen]);
+
+    // M3 Expressive Scroll-Aware Hide/Show matching ExpandingCapsuleDock:
+    // smoothly springs up out of view on scroll down, bounces back as soon as you scroll up
+    useEffect(() => {
+      if (typeof window === 'undefined') return;
+      if (activeTab === 'coach' || isTopOverlayMounted || isAnyOverlayOpen) {
+        setScrollVisible(true);
+        return;
+      }
+
+      let prevY = Math.max(0, window.scrollY);
+      let anchorY = prevY;
+      let lastDir = 0;
+      let ticking = false;
+
+      const onScroll = () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(() => {
+          ticking = false;
+          const currentY = Math.max(0, window.scrollY);
+          const step = currentY - prevY;
+
+          if (currentY <= 24) {
+            setScrollVisible(true);
+            anchorY = currentY;
+            lastDir = 0;
+          } else if (step !== 0) {
+            const dir = step > 0 ? 1 : -1;
+            if (dir !== lastDir) {
+              anchorY = prevY;
+              lastDir = dir;
+            }
+            const travel = currentY - anchorY;
+            if (travel > 6 && currentY > 24) {
+              setScrollVisible(false);
+              anchorY = currentY;
+            } else if (travel < -4) {
+              setScrollVisible(true);
+              anchorY = currentY;
+            }
+          }
+          prevY = currentY;
+        });
+      };
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => window.removeEventListener('scroll', onScroll);
+    }, [activeTab, isTopOverlayMounted, isAnyOverlayOpen]);
+
+    const topBarSpring = getM3Spring('defaultSpatial', {
+      reduceMotion,
+      calmMode,
+    });
+
+    const isVisible =
+      scrollVisible || isTopOverlayMounted || isAnyOverlayOpen || activeTab === 'coach';
+
+    return (
+      <>
+        {/* Soft Top Scroll Edge Fade (Today, Routines, Mood Log, Trends — directly beneath fixed WELLBE+ navbar) */}
+        <div
+          aria-hidden="true"
+          data-hidden={
+            isAnyOverlayOpen || activeTab === 'coach' || !isVisible ? 'true' : 'false'
+          }
+          className="wb-edge-veil-top"
+        />
+
+        {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
+        <motion.header
+          data-top-utility-bar="true"
+          data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
+          data-visible={isVisible ? 'true' : 'false'}
+          data-no-drag-scroll="true"
+          onFocus={() => setScrollVisible(true)}
+          initial={false}
+          animate={{
+            y: isVisible ? '0%' : '-115%',
+            opacity: isVisible ? 1 : 0,
+          }}
+          transition={topBarSpring}
+          style={{
+            zIndex: isTopOverlayMounted
+              ? 'calc(var(--z-modal) + 2)'
+              : 'var(--z-sticky-header)',
+            paddingTop: 'env(safe-area-inset-top, 0px)',
+            height: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
+            pointerEvents: isVisible ? 'auto' : 'none',
+          }}
+          className="liquid-glass fixed inset-x-0 top-0 box-border shrink-0 border-x-0 border-t-0"
+        >
+          <div className="mx-auto flex h-full max-w-7xl flex-nowrap items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+            {/* Brand Wordmark */}
+            <button
+              type="button"
+              onClick={onBrandClick}
+              className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-xl px-1.5 text-base font-semibold tracking-tight text-[var(--ink-primary)]"
+            >
+              WELLBE+
+            </button>
+
+            {/* Right Utility Control: M3 Expressive Settings Trigger (Pill -> 14px Squircle when open) */}
+            <div className="flex shrink-0 items-center justify-end">
+              {plainLanguage ? (
+                <ExpressiveButton
+                  variant="outlined"
+                  size="md"
+                  selected={settingsOpen}
+                  onClick={onToggleSettings}
+                  aria-expanded={settingsOpen}
+                  aria-label={
+                    settingsOpen
+                      ? 'Close Settings'
+                      : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
+                  }
+                  title={settingsOpen ? 'Close Settings' : 'Settings'}
+                  leadingIcon={<Settings className="h-4 w-4 shrink-0" />}
+                >
+                  Settings
+                </ExpressiveButton>
+              ) : (
+                <ExpressiveIconButton
+                  variant="outlined"
+                  toggled={settingsOpen}
+                  size={44}
+                  onClick={onToggleSettings}
+                  aria-expanded={settingsOpen}
+                  ariaLabel={
+                    settingsOpen
+                      ? 'Close Settings'
+                      : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
+                  }
+                  title={settingsOpen ? 'Close Settings' : 'Settings'}
+                >
+                  <Settings className="h-4 w-4 shrink-0" />
+                </ExpressiveIconButton>
+              )}
+            </div>
+          </div>
+        </motion.header>
+      </>
+    );
+  }
+);
+TopUtilityBar.displayName = 'TopUtilityBar';
 
 export default function App() {
   const a11y = useAccessibility();
@@ -1318,6 +1497,16 @@ export default function App() {
     handleLaunchBreathingReset();
   }, [handleLaunchBreathingReset]);
   const handleCloseSettings = useCallback(() => setSettingsTab(null), []);
+  const handleBrandClick = useCallback(() => {
+    setSettingsTab(null);
+    setQuickSheetOpen(false);
+    handleSelectTab('today');
+  }, [handleSelectTab]);
+  const handleToggleSettings = useCallback(() => {
+    setQuickSheetOpen(false);
+    setHandoffNoteOpen(false);
+    setSettingsTab((curr) => (curr ? null : 'account'));
+  }, []);
 
   const isFullScreenModalOpen =
     nudgesModalOpen ||
@@ -1345,87 +1534,18 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* Soft Top Scroll Edge Fade (Today, Routines, Mood Log, Trends — directly beneath fixed WELLBE+ navbar) */}
-      <div
-        aria-hidden="true"
-        data-hidden={isAnyOverlayOpen || activeTab === 'coach' ? 'true' : 'false'}
-        className="wb-edge-veil-top"
+      {/* Scroll-Aware Top Utility Bar & Soft Top Scroll Edge Fade */}
+      <TopUtilityBar
+        activeTab={activeTab}
+        isAnyOverlayOpen={isAnyOverlayOpen}
+        isTopOverlayMounted={isTopOverlayMounted}
+        settingsOpen={Boolean(settingsTab)}
+        plainLanguage={a11y.plainLanguage}
+        reduceMotion={a11y.reduceMotion}
+        calmMode={a11y.calmMode}
+        onBrandClick={handleBrandClick}
+        onToggleSettings={handleToggleSettings}
       />
-
-      {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
-      <header
-        data-top-utility-bar="true"
-        data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
-        style={{
-          zIndex: isTopOverlayMounted
-            ? 'calc(var(--z-modal) + 2)'
-            : 'var(--z-sticky-header)',
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          height: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
-        }}
-        className="liquid-glass fixed inset-x-0 top-0 box-border shrink-0 border-x-0 border-t-0"
-      >
-        <div className="mx-auto flex h-full max-w-7xl flex-nowrap items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
-          {/* Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsTab(null);
-              setQuickSheetOpen(false);
-              handleSelectTab('today');
-            }}
-            className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-xl px-1.5 text-base font-semibold tracking-tight text-[var(--ink-primary)]"
-          >
-            WELLBE+
-          </button>
-
-          {/* Right Utility Control: M3 Expressive Settings Trigger (Pill -> 14px Squircle when open) */}
-          <div className="flex shrink-0 items-center justify-end">
-            {a11y.plainLanguage ? (
-              <ExpressiveButton
-                variant="outlined"
-                size="md"
-                selected={Boolean(settingsTab)}
-                onClick={() => {
-                  setQuickSheetOpen(false);
-                  setHandoffNoteOpen(false);
-                  setSettingsTab((curr) => (curr ? null : 'account'));
-                }}
-                aria-expanded={Boolean(settingsTab)}
-                aria-label={
-                  settingsTab
-                    ? 'Close Settings'
-                    : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
-                }
-                title={settingsTab ? 'Close Settings' : 'Settings'}
-                leadingIcon={<Settings className="h-4 w-4 shrink-0" />}
-              >
-                Settings
-              </ExpressiveButton>
-            ) : (
-              <ExpressiveIconButton
-                variant="outlined"
-                toggled={Boolean(settingsTab)}
-                size={44}
-                onClick={() => {
-                  setQuickSheetOpen(false);
-                  setHandoffNoteOpen(false);
-                  setSettingsTab((curr) => (curr ? null : 'account'));
-                }}
-                aria-expanded={Boolean(settingsTab)}
-                ariaLabel={
-                  settingsTab
-                    ? 'Close Settings'
-                    : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
-                }
-                title={settingsTab ? 'Close Settings' : 'Settings'}
-              >
-                <Settings className="h-4 w-4 shrink-0" />
-              </ExpressiveIconButton>
-            )}
-          </div>
-        </div>
-      </header>
 
       {/* Main Content Container (Safe-area header top clearance + bottom clearance prevents navbar/dock overlap) */}
       <main
