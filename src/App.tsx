@@ -536,69 +536,12 @@ export default function App() {
     };
   }, []);
 
-  // Safe localStorage persistence — idle-scheduled for entries to keep emotion taps <16ms,
-  // with synchronous pagehide/beforeunload flush so zero check-ins are ever lost.
-  const pendingEntriesFlushRef = useRef<MoodEntry[] | null>(null);
-  const entriesWriteHandleRef = useRef<number | null>(null);
-  const isInitialEntriesMountRef = useRef(true);
-
-  useEffect(() => {
-    if (isInitialEntriesMountRef.current) {
-      isInitialEntriesMountRef.current = false;
-      return;
-    }
-    pendingEntriesFlushRef.current = entries;
-
-    const flush = () => {
-      entriesWriteHandleRef.current = null;
-      const snapshot = pendingEntriesFlushRef.current;
-      if (snapshot !== null) {
-        pendingEntriesFlushRef.current = null;
-        safeWriteStorage(STORAGE_KEYS.entries, snapshot);
-      }
-    };
-
-    if (entriesWriteHandleRef.current !== null) {
-      if (typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(entriesWriteHandleRef.current);
-      } else {
-        window.clearTimeout(entriesWriteHandleRef.current);
-      }
-    }
-
-    if (typeof window.requestIdleCallback === 'function') {
-      entriesWriteHandleRef.current = window.requestIdleCallback(flush, { timeout: 250 });
-    } else {
-      entriesWriteHandleRef.current = window.setTimeout(flush, 60);
-    }
-  }, [entries]);
-
-  useEffect(() => {
-    const flushNow = () => {
-      if (entriesWriteHandleRef.current !== null) {
-        if (typeof window.cancelIdleCallback === 'function') {
-          window.cancelIdleCallback(entriesWriteHandleRef.current);
-        } else {
-          window.clearTimeout(entriesWriteHandleRef.current);
-        }
-        entriesWriteHandleRef.current = null;
-      }
-      if (pendingEntriesFlushRef.current !== null) {
-        const snapshot = pendingEntriesFlushRef.current;
-        pendingEntriesFlushRef.current = null;
-        safeWriteStorage(STORAGE_KEYS.entries, snapshot);
-      }
-    };
-    window.addEventListener('pagehide', flushNow);
-    window.addEventListener('beforeunload', flushNow);
-    return () => {
-      window.removeEventListener('pagehide', flushNow);
-      window.removeEventListener('beforeunload', flushNow);
-      flushNow();
-    };
-  }, []);
-
+  // Unified idle-scheduled localStorage persistence queue:
+  // Keeps every tap, toggle, sync, and coach send <16ms while flushing synchronously on pagehide/beforeunload.
+  const pendingWritesRef = useRef<Map<string, () => void>>(new Map());
+  const storageWriteHandleRef = useRef<number | null>(null);
   const isInitialPersistRef = useRef({
+    entries: true,
     biometrics: true,
     routines: true,
     nudges: true,
@@ -608,61 +551,125 @@ export default function App() {
     resetDuration: true,
   });
 
+  const flushPendingWrites = useCallback(() => {
+    if (storageWriteHandleRef.current !== null) {
+      if (typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(storageWriteHandleRef.current);
+      } else {
+        window.clearTimeout(storageWriteHandleRef.current);
+      }
+      storageWriteHandleRef.current = null;
+    }
+    if (pendingWritesRef.current.size === 0) return;
+    const writers = Array.from(pendingWritesRef.current.values());
+    pendingWritesRef.current.clear();
+    for (let i = 0; i < writers.length; i += 1) {
+      writers[i]();
+    }
+  }, []);
+
+  const scheduleStorageWrite = useCallback(
+    (key: string, writer: () => void) => {
+      pendingWritesRef.current.set(key, writer);
+      if (storageWriteHandleRef.current !== null) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        storageWriteHandleRef.current = window.requestIdleCallback(flushPendingWrites, {
+          timeout: 250,
+        });
+      } else {
+        storageWriteHandleRef.current = window.setTimeout(flushPendingWrites, 60);
+      }
+    },
+    [flushPendingWrites]
+  );
+
+  useEffect(() => {
+    window.addEventListener('pagehide', flushPendingWrites);
+    window.addEventListener('beforeunload', flushPendingWrites);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingWrites);
+      window.removeEventListener('beforeunload', flushPendingWrites);
+      flushPendingWrites();
+    };
+  }, [flushPendingWrites]);
+
+  useEffect(() => {
+    if (isInitialPersistRef.current.entries) {
+      isInitialPersistRef.current.entries = false;
+      return;
+    }
+    scheduleStorageWrite(STORAGE_KEYS.entries, () =>
+      safeWriteStorage(STORAGE_KEYS.entries, entries)
+    );
+  }, [entries, scheduleStorageWrite]);
+
   useEffect(() => {
     if (isInitialPersistRef.current.biometrics) {
       isInitialPersistRef.current.biometrics = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.biometrics, biometrics);
-  }, [biometrics]);
+    scheduleStorageWrite(STORAGE_KEYS.biometrics, () =>
+      safeWriteStorage(STORAGE_KEYS.biometrics, biometrics)
+    );
+  }, [biometrics, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.routines) {
       isInitialPersistRef.current.routines = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.routines, routines);
-  }, [routines]);
+    scheduleStorageWrite(STORAGE_KEYS.routines, () =>
+      safeWriteStorage(STORAGE_KEYS.routines, routines)
+    );
+  }, [routines, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.nudges) {
       isInitialPersistRef.current.nudges = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.nudges, nudges);
-  }, [nudges]);
+    scheduleStorageWrite(STORAGE_KEYS.nudges, () =>
+      safeWriteStorage(STORAGE_KEYS.nudges, nudges)
+    );
+  }, [nudges, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.settings) {
       isInitialPersistRef.current.settings = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.settings, settings);
-  }, [settings]);
+    scheduleStorageWrite(STORAGE_KEYS.settings, () =>
+      safeWriteStorage(STORAGE_KEYS.settings, settings)
+    );
+  }, [settings, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.coach) {
       isInitialPersistRef.current.coach = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.coach, coachMessages);
-  }, [coachMessages]);
+    scheduleStorageWrite(STORAGE_KEYS.coach, () =>
+      safeWriteStorage(STORAGE_KEYS.coach, coachMessages)
+    );
+  }, [coachMessages, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.wearables) {
       isInitialPersistRef.current.wearables = false;
       return;
     }
-    writeWearablesState(wearables);
-  }, [wearables]);
+    scheduleStorageWrite('wearables', () => writeWearablesState(wearables));
+  }, [wearables, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.resetDuration) {
       isInitialPersistRef.current.resetDuration = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.resetDuration, resetDurationState);
-  }, [resetDurationState]);
+    scheduleStorageWrite(STORAGE_KEYS.resetDuration, () =>
+      safeWriteStorage(STORAGE_KEYS.resetDuration, resetDurationState)
+    );
+  }, [resetDurationState, scheduleStorageWrite]);
 
   const handleUpdateWearables = useCallback(
     (
