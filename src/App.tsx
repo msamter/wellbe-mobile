@@ -55,17 +55,23 @@ import { ExpressiveTabSkeleton } from './components/ExpressiveLoaders';
 import { ExpressiveButton, ExpressiveIconButton } from './components/ExpressiveControls';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
+const loadRoutinesTab = () => import('./components/RoutinesTab');
+const loadLogTab = () => import('./components/LogTab');
+const loadTrendsTab = () => import('./components/TrendsTab');
+const loadCoachTab = () => import('./components/CoachTab');
+const loadSettingsModal = () => import('./components/SettingsModal');
+
 const RoutinesTab = lazy(() =>
-  import('./components/RoutinesTab').then((m) => ({ default: m.RoutinesTab }))
+  loadRoutinesTab().then((m) => ({ default: m.RoutinesTab }))
 );
 const LogTab = lazy(() =>
-  import('./components/LogTab').then((m) => ({ default: m.LogTab }))
+  loadLogTab().then((m) => ({ default: m.LogTab }))
 );
 const TrendsTab = lazy(() =>
-  import('./components/TrendsTab').then((m) => ({ default: m.TrendsTab }))
+  loadTrendsTab().then((m) => ({ default: m.TrendsTab }))
 );
 const CoachTab = lazy(() =>
-  import('./components/CoachTab').then((m) => ({ default: m.CoachTab }))
+  loadCoachTab().then((m) => ({ default: m.CoachTab }))
 );
 const loadSomaticPlayers = () => import('./components/SomaticPlayers');
 const ProtocolPlayerModal = lazy(() =>
@@ -91,8 +97,29 @@ const TherapistSummaryModal = lazy(() =>
   loadModalsAndCommandBar().then((m) => ({ default: m.TherapistSummaryModal }))
 );
 const SettingsModal = lazy(() =>
-  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+  loadSettingsModal().then((m) => ({ default: m.SettingsModal }))
 );
+
+const prefetchedChunks = new Set<string>();
+function shouldPrefetchChunks(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  if (conn?.saveData) return false;
+  if (conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return false;
+  return true;
+}
+
+function prefetchChunk(key: string, loader: () => Promise<unknown>): void {
+  if (prefetchedChunks.has(key) || !shouldPrefetchChunks()) return;
+  prefetchedChunks.add(key);
+  void loader().catch(() => {
+    prefetchedChunks.delete(key);
+  });
+}
 import { cancelActiveDragScroll, useGlobalDragToScroll } from './hooks/useDragToScroll';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { useViewportEdgeRecession } from './hooks/useViewportEdgeRecession';
@@ -787,6 +814,21 @@ export default function App() {
     setActiveTab(nextTab);
   }, []);
 
+  const handlePrefetchTab = useCallback((tab: AppTab) => {
+    if (tab === 'routines') prefetchChunk('routines', loadRoutinesTab);
+    else if (tab === 'log') prefetchChunk('log', loadLogTab);
+    else if (tab === 'trends') prefetchChunk('trends', loadTrendsTab);
+    else if (tab === 'coach') prefetchChunk('coach', loadCoachTab);
+  }, []);
+
+  const handlePrefetchQuickCheckIn = useCallback(() => {
+    prefetchChunk('modals', loadModalsAndCommandBar);
+  }, []);
+
+  const handlePrefetchSettings = useCallback(() => {
+    prefetchChunk('settings', loadSettingsModal);
+  }, []);
+
   // Ensure every primary tab initializes and opens cleanly at scrollTop = 0 (prevents Trends heading clipping)
   useLayoutEffect(() => {
     cancelActiveDragScroll();
@@ -1394,6 +1436,9 @@ export default function App() {
                   setHandoffNoteOpen(false);
                   setSettingsTab((curr) => (curr ? null : 'account'));
                 }}
+                onPointerEnter={handlePrefetchSettings}
+                onFocus={handlePrefetchSettings}
+                onTouchStart={handlePrefetchSettings}
                 aria-expanded={Boolean(settingsTab)}
                 aria-label={
                   settingsTab
@@ -1415,6 +1460,9 @@ export default function App() {
                   setHandoffNoteOpen(false);
                   setSettingsTab((curr) => (curr ? null : 'account'));
                 }}
+                onPointerEnter={handlePrefetchSettings}
+                onFocus={handlePrefetchSettings}
+                onTouchStart={handlePrefetchSettings}
                 aria-expanded={Boolean(settingsTab)}
                 ariaLabel={
                   settingsTab
@@ -1616,6 +1664,8 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onQuickCheckIn={handleToggleQuickSheet}
+        onPrefetchTab={handlePrefetchTab}
+        onPrefetchQuickCheckIn={handlePrefetchQuickCheckIn}
         locked={isOverlayActive}
         plainLanguage={a11y.plainLanguage}
         quickCheckInOpen={quickSheetOpen}

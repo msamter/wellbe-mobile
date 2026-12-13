@@ -76,6 +76,8 @@ interface ExpandingCapsuleDockProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   onQuickCheckIn: () => void;
+  onPrefetchTab?: (tab: AppTab) => void;
+  onPrefetchQuickCheckIn?: () => void;
   locked: boolean;
   plainLanguage: boolean;
   quickCheckInOpen: boolean;
@@ -88,6 +90,8 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
     activeTab,
     onSelectTab,
     onQuickCheckIn,
+    onPrefetchTab,
+    onPrefetchQuickCheckIn,
     locked,
     plainLanguage,
     quickCheckInOpen,
@@ -291,6 +295,15 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
                     if (locked) return;
                     onSelectTab(tab.id);
                   }}
+                  onPointerEnter={() => {
+                    if (!locked && !isActive) onPrefetchTab?.(tab.id);
+                  }}
+                  onFocus={() => {
+                    if (!locked && !isActive) onPrefetchTab?.(tab.id);
+                  }}
+                  onTouchStart={() => {
+                    if (!locked && !isActive) onPrefetchTab?.(tab.id);
+                  }}
                   onKeyDown={(e) => handleKeyDown(e, idx)}
                   whileTap={effectiveReduceMotion || locked ? undefined : { scale: 0.92 }}
                   animate={{
@@ -327,6 +340,15 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
           onClick={() => {
             if (locked) return;
             onQuickCheckIn();
+          }}
+          onPointerEnter={() => {
+            if (!locked) onPrefetchQuickCheckIn?.();
+          }}
+          onFocus={() => {
+            if (!locked) onPrefetchQuickCheckIn?.();
+          }}
+          onTouchStart={() => {
+            if (!locked) onPrefetchQuickCheckIn?.();
           }}
           whileHover={effectiveReduceMotion || locked ? undefined : { scale: 1.04 }}
           whileTap={

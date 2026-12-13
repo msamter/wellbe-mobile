@@ -1,9 +1,26 @@
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { promisify } from 'util';
+import zlib from 'zlib';
 import dotenv from 'dotenv';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+
+const brotliCompressAsync = promisify(zlib.brotliCompress);
+const gzipAsync = promisify(zlib.gzip);
+
+const COMPRESSIBLE_CONTENT_TYPES: Record<string, string> = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+};
 
 dotenv.config();
 
@@ -347,6 +364,97 @@ GUIDELINES:
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    const distPrefix = `${distPath}${path.sep}`;
+    const compressedCache = new Map<string, { body: Buffer; mtimeMs: number }>();
+    const COMPRESSED_CACHE_MAX = 96;
+
+    const sendCompressedFile = async (
+      req: express.Request,
+      res: express.Response,
+      filePath: string
+    ): Promise<boolean> => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+      if (req.headers.range) return false;
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = COMPRESSIBLE_CONTENT_TYPES[ext];
+      if (!contentType) return false;
+
+      const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+      const encoding = acceptEncoding.includes('br')
+        ? 'br'
+        : acceptEncoding.includes('gzip')
+          ? 'gzip'
+          : null;
+      if (!encoding) return false;
+
+      let stat: fs.Stats;
+      try {
+        stat = await fs.promises.stat(filePath);
+      } catch {
+        return false;
+      }
+      if (!stat.isFile() || stat.size < 1024) return false;
+
+      const cacheKey = `${encoding}::${filePath}`;
+      let entry = compressedCache.get(cacheKey);
+      if (!entry || entry.mtimeMs !== stat.mtimeMs) {
+        const raw = await fs.promises.readFile(filePath);
+        const body =
+          encoding === 'br'
+            ? await brotliCompressAsync(raw, {
+                params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+              })
+            : await gzipAsync(raw, { level: 6 });
+        if (compressedCache.size >= COMPRESSED_CACHE_MAX) {
+          const oldest = compressedCache.keys().next().value;
+          if (oldest !== undefined) compressedCache.delete(oldest);
+        }
+        entry = { body, mtimeMs: stat.mtimeMs };
+        compressedCache.set(cacheKey, entry);
+      }
+
+      const isHashedAsset = filePath.includes(`${path.sep}assets${path.sep}`);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Encoding', encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader(
+        'Cache-Control',
+        isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache'
+      );
+      res.setHeader('Content-Length', String(entry.body.length));
+      if (req.method === 'HEAD') {
+        res.status(200).end();
+      } else {
+        res.status(200).send(entry.body);
+      }
+      return true;
+    };
+
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      let decodedPath = req.path;
+      try {
+        decodedPath = decodeURIComponent(req.path);
+      } catch {
+        next();
+        return;
+      }
+      const relPath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+      const resolvedPath = path.resolve(distPath, relPath);
+      if (!resolvedPath.startsWith(distPrefix)) {
+        next();
+        return;
+      }
+      void sendCompressedFile(req, res, resolvedPath)
+        .then((handled) => {
+          if (!handled) next();
+        })
+        .catch(() => next());
+    });
+
     app.use(
       express.static(distPath, {
         setHeaders: (res, filePath) => {
@@ -363,8 +471,18 @@ GUIDELINES:
         res.status(404).end();
         return;
       }
-      res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(distPath, 'index.html'));
+      const indexFile = path.join(distPath, 'index.html');
+      void sendCompressedFile(req, res, indexFile)
+        .then((handled) => {
+          if (!handled) {
+            res.setHeader('Cache-Control', 'no-cache');
+            res.sendFile(indexFile);
+          }
+        })
+        .catch(() => {
+          res.setHeader('Cache-Control', 'no-cache');
+          res.sendFile(indexFile);
+        });
     });
   }
 
