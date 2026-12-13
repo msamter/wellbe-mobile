@@ -374,6 +374,7 @@ export function useViewportEdgeRecession(
 
     const resizeObserver = new ResizeObserver(() => {
       needsMetricsRefresh = true;
+      if (optionsRef.current.disabled) return;
       scheduleFrame();
     });
     resizeObserver.observe(container);

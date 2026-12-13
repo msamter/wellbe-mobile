@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -721,8 +721,9 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     const [glowBurstId, setGlowBurstId] = useState(0);
     const [glowPhase, setGlowPhase] = useState<'idle' | 'a' | 'b'>('idle');
     const isGlowActive = glowPhase !== 'idle';
-    const [labelBouncePhase, setLabelBouncePhase] = useState<'idle' | 'a' | 'b'>('idle');
-    const [labelPeakScale, setLabelPeakScale] = useState(1.28);
+    const latestTextRef = useRef<HTMLSpanElement | null>(null);
+    const bouncePhaseRef = useRef<'idle' | 'a' | 'b'>('idle');
+    const bounceRafRef = useRef<number | null>(null);
     const labelBounceTimerRef = useRef<number | null>(null);
 
     const [focusExpanded, setFocusExpanded] = useState(false);
@@ -755,6 +756,16 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           glowTimerRef.current = null;
           setGlowPhase('idle');
         }
+        if (bounceRafRef.current !== null) {
+          window.cancelAnimationFrame(bounceRafRef.current);
+          bounceRafRef.current = null;
+        }
+        if (labelBounceTimerRef.current !== null) {
+          window.clearTimeout(labelBounceTimerRef.current);
+          labelBounceTimerRef.current = null;
+        }
+        bouncePhaseRef.current = 'idle';
+        latestTitleRef.current?.setAttribute('data-bounce-phase', 'idle');
       }
     }, [isActive, clearLongPressTimer, clearAutoRevertTimer]);
 
@@ -908,6 +919,42 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
       }, 8000);
     }, [activeEmotionSignature, settings.reduceMotion, isActive]);
 
+    const syncBreathingAttr = useCallback(() => {
+      const textEl = latestTextRef.current;
+      if (!textEl) return;
+      const shouldBreathe =
+        Boolean(latestEntry) &&
+        isActive &&
+        !settings.reduceMotion &&
+        !safePrefersReducedMotion() &&
+        !document.hidden &&
+        bouncePhaseRef.current === 'idle';
+      textEl.setAttribute('data-breathing', shouldBreathe ? 'active' : 'paused');
+    }, [latestEntry, isActive, settings.reduceMotion]);
+
+    const stopLabelBounce = useCallback(() => {
+      if (bounceRafRef.current !== null) {
+        window.cancelAnimationFrame(bounceRafRef.current);
+        bounceRafRef.current = null;
+      }
+      if (labelBounceTimerRef.current !== null) {
+        window.clearTimeout(labelBounceTimerRef.current);
+        labelBounceTimerRef.current = null;
+      }
+      bouncePhaseRef.current = 'idle';
+      latestTitleRef.current?.setAttribute('data-bounce-phase', 'idle');
+      syncBreathingAttr();
+    }, [syncBreathingAttr]);
+
+    // Pause idle GPU breathing loop whenever the browser tab is hidden or Today is inactive
+    useEffect(() => {
+      syncBreathingAttr();
+      if (!isActive || settings.reduceMotion || !latestEntry) return;
+      const handleVisibility = () => syncBreathingAttr();
+      document.addEventListener('visibilitychange', handleVisibility);
+      return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }, [isActive, settings.reduceMotion, latestEntry, syncBreathingAttr]);
+
     // Immediately halt active glow & bounce if Reduce Motion is toggled on mid-animation
     useEffect(() => {
       if (settings.reduceMotion) {
@@ -918,75 +965,86 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           }
           setGlowPhase('idle');
         }
-        if (labelBouncePhase !== 'idle') {
-          if (labelBounceTimerRef.current !== null) {
-            window.clearTimeout(labelBounceTimerRef.current);
-            labelBounceTimerRef.current = null;
-          }
-          setLabelBouncePhase('idle');
+        if (bouncePhaseRef.current !== 'idle') {
+          stopLabelBounce();
         }
       }
-    }, [settings.reduceMotion, glowPhase, labelBouncePhase]);
+    }, [settings.reduceMotion, glowPhase, stopLabelBounce]);
 
-    // Trigger clamped bounce-and-settle typography on Latest card whenever an emotion is logged
-    useLayoutEffect(() => {
+    // Trigger clamped bounce-and-settle typography via direct rAF DOM writes (zero forced layout
+    // inside the tap frame and zero extra React re-renders)
+    useEffect(() => {
       if (activeEmotionSignature === prevBounceSigRef.current) return;
       prevBounceSigRef.current = activeEmotionSignature;
 
-      const prefersReducedMotion = safePrefersReducedMotion();
-
-      const surfaceEl = latestSurfaceRef.current;
-      const titleBoxEl = latestTitleBoxRef.current;
-      const titleEl = latestTitleRef.current;
-
+      if (bounceRafRef.current !== null) {
+        window.cancelAnimationFrame(bounceRafRef.current);
+        bounceRafRef.current = null;
+      }
       if (labelBounceTimerRef.current !== null) {
         window.clearTimeout(labelBounceTimerRef.current);
         labelBounceTimerRef.current = null;
       }
 
-      // Guard against hidden tab (display: none -> 0x0 layout metrics) so Instant Check-In from other tabs never computes a stale scale
       if (
         !isActive ||
         !activeEmotionSignature ||
         settings.reduceMotion ||
-        prefersReducedMotion ||
-        !surfaceEl ||
-        surfaceEl.clientWidth === 0 ||
-        !titleEl ||
-        titleEl.offsetWidth === 0
+        safePrefersReducedMotion()
       ) {
-        setLabelBouncePhase('idle');
+        stopLabelBounce();
         return;
       }
 
-      // Measure unscaled layout metrics of the combined icon + emotion label group so peak scale
-      // stays strictly clear of the border outline, top-left "Latest" label, and top-right [i] icon
-      const surfaceW = surfaceEl.clientWidth;
-      const boxH = titleBoxEl && titleBoxEl.clientHeight > 0 ? titleBoxEl.clientHeight : 72;
-      const safeW = Math.max(84, surfaceW - 84);
-      const safeH = Math.max(36, boxH - 12);
-      const textW = Math.max(1, titleEl.offsetWidth);
-      const textH = Math.max(1, titleEl.offsetHeight);
+      bounceRafRef.current = window.requestAnimationFrame(() => {
+        bounceRafRef.current = null;
+        const surfaceEl = latestSurfaceRef.current;
+        const titleBoxEl = latestTitleBoxRef.current;
+        const titleEl = latestTitleRef.current;
 
-      // Account for small vertical lift/settle clearance on GPU-composited transforms
-      const maxScaleX = safeW / (textW * 1.06);
-      const maxScaleY = safeH / (textH * 1.08);
-      const rawSafeScale = Math.min(maxScaleX, maxScaleY);
+        // Guard against hidden tab (display: none -> 0x0 layout metrics)
+        if (!surfaceEl || surfaceEl.clientWidth === 0 || !titleEl || titleEl.offsetWidth === 0) {
+          stopLabelBounce();
+          return;
+        }
 
-      const clampedScale =
-        rawSafeScale < 1.06
-          ? Math.max(1.02, Math.min(1.06, rawSafeScale))
-          : Math.min(1.22, Math.max(1.08, rawSafeScale));
+        // Measure unscaled layout metrics cleanly inside rAF so peak scale stays clear of edges
+        const surfaceW = surfaceEl.clientWidth;
+        const boxH = titleBoxEl && titleBoxEl.clientHeight > 0 ? titleBoxEl.clientHeight : 72;
+        const safeW = Math.max(84, surfaceW - 84);
+        const safeH = Math.max(36, boxH - 12);
+        const textW = Math.max(1, titleEl.offsetWidth);
+        const textH = Math.max(1, titleEl.offsetHeight);
 
-      setLabelPeakScale(Number(clampedScale.toFixed(3)));
-      setLabelBouncePhase((prev) => (prev === 'a' ? 'b' : 'a'));
+        const maxScaleX = safeW / (textW * 1.06);
+        const maxScaleY = safeH / (textH * 1.08);
+        const rawSafeScale = Math.min(maxScaleX, maxScaleY);
 
-      // Safety fallback so backgrounded tabs always hand off cleanly to the idle breathing loop
-      labelBounceTimerRef.current = window.setTimeout(() => {
-        labelBounceTimerRef.current = null;
-        setLabelBouncePhase('idle');
-      }, 720);
-    }, [activeEmotionSignature, latestEntry?.emotionLabel, settings.reduceMotion, isActive]);
+        const clampedScale =
+          rawSafeScale < 1.06
+            ? Math.max(1.02, Math.min(1.06, rawSafeScale))
+            : Math.min(1.22, Math.max(1.08, rawSafeScale));
+
+        const nextPhase: 'a' | 'b' = bouncePhaseRef.current === 'a' ? 'b' : 'a';
+        bouncePhaseRef.current = nextPhase;
+        titleEl.style.setProperty('--wb-latest-peak-scale', clampedScale.toFixed(3));
+        titleEl.setAttribute('data-bounce-phase', nextPhase);
+        latestTextRef.current?.setAttribute('data-breathing', 'paused');
+
+        // Safety fallback so backgrounded tabs always hand off cleanly to the idle breathing loop
+        labelBounceTimerRef.current = window.setTimeout(() => {
+          labelBounceTimerRef.current = null;
+          stopLabelBounce();
+        }, 720);
+      });
+
+      return () => {
+        if (bounceRafRef.current !== null) {
+          window.cancelAnimationFrame(bounceRafRef.current);
+          bounceRafRef.current = null;
+        }
+      };
+    }, [activeEmotionSignature, settings.reduceMotion, isActive, stopLabelBounce]);
 
     const handleToggleInspect = useCallback(() => {
       if (!latestEntry) return;
@@ -1366,21 +1424,17 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                     ref={latestTitleRef}
                     id={emotionTitleId}
                     data-quadrant={latestEntry?.quadrant ?? 'neutral'}
-                    data-bounce-phase={settings.reduceMotion ? 'idle' : labelBouncePhase}
+                    data-bounce-phase="idle"
                     onAnimationEnd={(e) => {
                       if (e.target === e.currentTarget) {
-                        if (labelBounceTimerRef.current !== null) {
-                          window.clearTimeout(labelBounceTimerRef.current);
-                          labelBounceTimerRef.current = null;
-                        }
-                        setLabelBouncePhase('idle');
+                        stopLabelBounce();
                       }
                     }}
                     className="wb-latest-emotion-label max-w-full gap-2 text-center font-semibold leading-tight tracking-tight sm:gap-2.5"
                     style={
                       {
                         fontSize: 'clamp(1.6rem, 4.4vw, 2.25rem)',
-                        '--wb-latest-peak-scale': String(labelPeakScale),
+                        '--wb-latest-peak-scale': '1.16',
                       } as React.CSSProperties
                     }
                   >
@@ -1398,11 +1452,9 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                       </span>
                     )}
                     <span
+                      ref={latestTextRef}
                       data-breathing={
-                        latestEntry &&
-                        isActive &&
-                        !settings.reduceMotion &&
-                        labelBouncePhase === 'idle'
+                        latestEntry && isActive && !settings.reduceMotion
                           ? 'active'
                           : 'paused'
                       }
