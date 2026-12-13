@@ -2497,11 +2497,36 @@ html[data-reduce-transparency="true"] .wb-emotion-tile-fill {
   }
 
   .wb-emotion-tile-inline {
-    min-height: clamp(38px, calc((100dvh - 432px) / 4), 46px);
+    height: 100%;
+    min-height: clamp(54px, calc((100dvh - 416px) / 4), 96px);
+  }
+
+  .wb-emotion-tile-inline .wb-emotion-tile-label {
+    font-size: clamp(0.875rem, 1.35vw, 1rem);
+  }
+
+  .wb-emotion-tile-inline .wb-emotion-tile-glyph svg {
+    width: 19px;
+    height: 19px;
   }
 
   .wb-emotion-matrix-sheet {
     gap: clamp(8px, 1.25dvh, 14px) clamp(12px, 1.8vw, 18px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .wb-emotion-tile-inline {
+    min-height: clamp(60px, calc((100dvh - 404px) / 4), 108px);
+  }
+
+  .wb-emotion-tile-inline .wb-emotion-tile-label {
+    font-size: clamp(0.9375rem, 1.1vw, 1.0625rem);
+  }
+
+  .wb-emotion-tile-inline .wb-emotion-tile-glyph svg {
+    width: 21px;
+    height: 21px;
   }
 }
 
@@ -2511,7 +2536,7 @@ html[data-reading-comfort="true"] .wb-emotion-tile-inline {
 
 @media (min-width: 640px) {
   html[data-reading-comfort="true"] .wb-emotion-tile-inline {
-    min-height: 46px;
+    min-height: clamp(60px, calc((100dvh - 400px) / 4), 108px);
   }
 }
 
@@ -4311,6 +4336,8 @@ html[data-reduce-motion="true"] .wb-toast-banner[data-exiting="true"] {
     background-color: HighlightText !important;
   }
 }
+
+
 
 
 

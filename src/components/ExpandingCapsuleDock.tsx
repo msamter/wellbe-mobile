@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AppTab } from '../types/wellbe';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
+import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 
 const NotepadIcon: React.FC<{ className?: string; 'aria-hidden'?: boolean }> = ({
   className,
@@ -209,7 +210,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       else return;
 
       e.preventDefault();
-      setScrollVisible(true);
+      reveal();
       onSelectTab(CAPSULE_NAV_TABS[nextIdx].id);
       tabRefs.current[nextIdx]?.focus();
     };
@@ -225,8 +226,6 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       reduceMotion: effectiveReduceMotion,
       calmMode,
     });
-
-    const isVisible = scrollVisible || quickCheckInOpen || activeTab === 'coach';
 
     return (
       <m.nav

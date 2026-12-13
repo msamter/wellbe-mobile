@@ -12,10 +12,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { motion } from 'motion/react';
 import {
   Settings,
   X,
 } from 'lucide-react';
+import { getM3Spring } from './design/m3ExpressiveTokens';
 import {
   AppSettings,
   AppTab,
@@ -123,6 +125,7 @@ function prefetchChunk(key: string, loader: () => Promise<unknown>): void {
 import { cancelActiveDragScroll, useGlobalDragToScroll } from './hooks/useDragToScroll';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { useViewportEdgeRecession } from './hooks/useViewportEdgeRecession';
+import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 import { useAccessibility } from './context/AccessibilityContext';
 import {
   safeAddMediaListener,
@@ -376,6 +379,130 @@ const ToastHost = React.memo(
   })
 );
 ToastHost.displayName = 'ToastHost';
+
+interface TopUtilityBarProps {
+  activeTab: AppTab;
+  isAnyOverlayOpen: boolean;
+  isTopOverlayMounted: boolean;
+  settingsOpen: boolean;
+  plainLanguage: boolean;
+  reduceMotion: boolean;
+  calmMode: boolean;
+  onBrandClick: () => void;
+  onToggleSettings: () => void;
+}
+
+const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
+  ({
+    activeTab,
+    isAnyOverlayOpen,
+    isTopOverlayMounted,
+    settingsOpen,
+    plainLanguage,
+    reduceMotion,
+    calmMode,
+    onBrandClick,
+    onToggleSettings,
+  }) => {
+    const forceVisible = activeTab === 'coach' || isTopOverlayMounted || isAnyOverlayOpen;
+    const { isVisible, reveal } = useScrollChromeVisibility({
+      activeTab,
+      forceVisible,
+    });
+
+    const topBarSpring = getM3Spring('defaultSpatial', {
+      reduceMotion,
+      calmMode,
+    });
+
+    return (
+      <>
+        {/* Soft Top Scroll Edge Fade (Today, Routines, Mood Log, Trends — directly beneath fixed WELLBE+ navbar) */}
+        <div
+          aria-hidden="true"
+          data-hidden={
+            isAnyOverlayOpen || activeTab === 'coach' || !isVisible ? 'true' : 'false'
+          }
+          className="wb-edge-veil-top"
+        />
+
+        {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
+        <motion.header
+          data-top-utility-bar="true"
+          data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
+          data-visible={isVisible ? 'true' : 'false'}
+          data-no-drag-scroll="true"
+          onFocus={reveal}
+          initial={false}
+          animate={{
+            y: isVisible ? '0%' : '-115%',
+            opacity: isVisible ? 1 : 0,
+          }}
+          transition={topBarSpring}
+          style={{
+            zIndex: isTopOverlayMounted
+              ? 'calc(var(--z-modal) + 2)'
+              : 'var(--z-sticky-header)',
+            paddingTop: 'env(safe-area-inset-top, 0px)',
+            height: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
+            pointerEvents: isVisible ? 'auto' : 'none',
+          }}
+          className="liquid-glass fixed inset-x-0 top-0 box-border shrink-0 border-x-0 border-t-0"
+        >
+          <div className="mx-auto flex h-full max-w-7xl flex-nowrap items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+            {/* Brand Wordmark */}
+            <button
+              type="button"
+              onClick={onBrandClick}
+              className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-xl px-1.5 text-base font-semibold tracking-tight text-[var(--ink-primary)]"
+            >
+              WELLBE+
+            </button>
+
+            {/* Right Utility Control: M3 Expressive Settings Trigger (Pill -> 14px Squircle when open) */}
+            <div className="flex shrink-0 items-center justify-end">
+              {plainLanguage ? (
+                <ExpressiveButton
+                  variant="outlined"
+                  size="md"
+                  selected={settingsOpen}
+                  onClick={onToggleSettings}
+                  aria-expanded={settingsOpen}
+                  aria-label={
+                    settingsOpen
+                      ? 'Close Settings'
+                      : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
+                  }
+                  title={settingsOpen ? 'Close Settings' : 'Settings'}
+                  leadingIcon={<Settings className="h-4 w-4 shrink-0" />}
+                >
+                  Settings
+                </ExpressiveButton>
+              ) : (
+                <ExpressiveIconButton
+                  variant="outlined"
+                  toggled={settingsOpen}
+                  size={44}
+                  onClick={onToggleSettings}
+                  aria-expanded={settingsOpen}
+                  ariaLabel={
+                    settingsOpen
+                      ? 'Close Settings'
+                      : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
+                  }
+                  title={settingsOpen ? 'Close Settings' : 'Settings'}
+                >
+                  <Settings className="h-4 w-4 shrink-0" />
+                </ExpressiveIconButton>
+              )}
+            </div>
+          </div>
+        </motion.header>
+      </>
+    );
+  }
+);
+TopUtilityBar.displayName = 'TopUtilityBar';
 
 export default function App() {
   const a11y = useAccessibility();
@@ -1393,6 +1520,16 @@ export default function App() {
     handleLaunchBreathingReset();
   }, [handleLaunchBreathingReset]);
   const handleCloseSettings = useCallback(() => setSettingsTab(null), []);
+  const handleBrandClick = useCallback(() => {
+    setSettingsTab(null);
+    setQuickSheetOpen(false);
+    handleSelectTab('today');
+  }, [handleSelectTab]);
+  const handleToggleSettings = useCallback(() => {
+    setQuickSheetOpen(false);
+    setHandoffNoteOpen(false);
+    setSettingsTab((curr) => (curr ? null : 'account'));
+  }, []);
 
   const isFullScreenModalOpen =
     nudgesModalOpen ||
@@ -1425,11 +1562,17 @@ export default function App() {
         Skip to main content
       </a>
 
-      {/* Soft Top Scroll Edge Fade (Today, Routines, Mood Log, Trends — directly beneath fixed WELLBE+ navbar) */}
-      <div
-        aria-hidden="true"
-        data-hidden={isAnyOverlayOpen || activeTab === 'coach' ? 'true' : 'false'}
-        className="wb-edge-veil-top"
+      {/* Scroll-Aware Top Utility Bar & Soft Top Scroll Edge Fade */}
+      <TopUtilityBar
+        activeTab={activeTab}
+        isAnyOverlayOpen={isAnyOverlayOpen}
+        isTopOverlayMounted={isTopOverlayMounted}
+        settingsOpen={Boolean(settingsTab)}
+        plainLanguage={a11y.plainLanguage}
+        reduceMotion={a11y.reduceMotion}
+        calmMode={a11y.calmMode}
+        onBrandClick={handleBrandClick}
+        onToggleSettings={handleToggleSettings}
       />
 
       {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
