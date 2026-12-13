@@ -12,7 +12,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   Settings,
   X,
@@ -383,6 +383,7 @@ ToastHost.displayName = 'ToastHost';
 interface TopUtilityBarProps {
   activeTab: AppTab;
   isAnyOverlayOpen: boolean;
+  isFullScreenModalOpen: boolean;
   isTopOverlayMounted: boolean;
   settingsOpen: boolean;
   plainLanguage: boolean;
@@ -390,12 +391,14 @@ interface TopUtilityBarProps {
   calmMode: boolean;
   onBrandClick: () => void;
   onToggleSettings: () => void;
+  onPrefetchSettings: () => void;
 }
 
 const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
   ({
     activeTab,
     isAnyOverlayOpen,
+    isFullScreenModalOpen,
     isTopOverlayMounted,
     settingsOpen,
     plainLanguage,
@@ -403,6 +406,7 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
     calmMode,
     onBrandClick,
     onToggleSettings,
+    onPrefetchSettings,
   }) => {
     const forceVisible = activeTab === 'coach' || isTopOverlayMounted || isAnyOverlayOpen;
     const { isVisible, reveal } = useScrollChromeVisibility({
@@ -427,11 +431,13 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
         />
 
         {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
-        <motion.header
+        <m.header
           data-top-utility-bar="true"
           data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
           data-visible={isVisible ? 'true' : 'false'}
           data-no-drag-scroll="true"
+          inert={isFullScreenModalOpen}
+          aria-hidden={isFullScreenModalOpen || undefined}
           onFocus={reveal}
           initial={false}
           animate={{
@@ -467,6 +473,9 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
                   size="md"
                   selected={settingsOpen}
                   onClick={onToggleSettings}
+                  onPointerEnter={onPrefetchSettings}
+                  onFocus={onPrefetchSettings}
+                  onTouchStart={onPrefetchSettings}
                   aria-expanded={settingsOpen}
                   aria-label={
                     settingsOpen
@@ -484,6 +493,9 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
                   toggled={settingsOpen}
                   size={44}
                   onClick={onToggleSettings}
+                  onPointerEnter={onPrefetchSettings}
+                  onFocus={onPrefetchSettings}
+                  onTouchStart={onPrefetchSettings}
                   aria-expanded={settingsOpen}
                   ariaLabel={
                     settingsOpen
@@ -497,7 +509,7 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
               )}
             </div>
           </div>
-        </motion.header>
+        </m.header>
       </>
     );
   }
@@ -1566,6 +1578,7 @@ export default function App() {
       <TopUtilityBar
         activeTab={activeTab}
         isAnyOverlayOpen={isAnyOverlayOpen}
+        isFullScreenModalOpen={isFullScreenModalOpen}
         isTopOverlayMounted={isTopOverlayMounted}
         settingsOpen={Boolean(settingsTab)}
         plainLanguage={a11y.plainLanguage}
@@ -1573,90 +1586,8 @@ export default function App() {
         calmMode={a11y.calmMode}
         onBrandClick={handleBrandClick}
         onToggleSettings={handleToggleSettings}
+        onPrefetchSettings={handlePrefetchSettings}
       />
-
-      {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
-      <header
-        data-top-utility-bar="true"
-        data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
-        inert={isFullScreenModalOpen}
-        aria-hidden={isFullScreenModalOpen || undefined}
-        style={{
-          zIndex: isTopOverlayMounted
-            ? 'calc(var(--z-modal) + 2)'
-            : 'var(--z-sticky-header)',
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          height: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
-        }}
-        className="liquid-glass fixed inset-x-0 top-0 box-border shrink-0 border-x-0 border-t-0"
-      >
-        <div className="mx-auto flex h-full max-w-7xl flex-nowrap items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
-          {/* Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsTab(null);
-              setQuickSheetOpen(false);
-              handleSelectTab('today');
-            }}
-            className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-xl px-1.5 text-base font-semibold tracking-tight text-[var(--ink-primary)]"
-          >
-            WELLBE+
-          </button>
-
-          {/* Right Utility Control: M3 Expressive Settings Trigger (Pill -> 14px Squircle when open) */}
-          <div className="flex shrink-0 items-center justify-end">
-            {a11y.plainLanguage ? (
-              <ExpressiveButton
-                variant="outlined"
-                size="md"
-                selected={Boolean(settingsTab)}
-                onClick={() => {
-                  setQuickSheetOpen(false);
-                  setHandoffNoteOpen(false);
-                  setSettingsTab((curr) => (curr ? null : 'account'));
-                }}
-                onPointerEnter={handlePrefetchSettings}
-                onFocus={handlePrefetchSettings}
-                onTouchStart={handlePrefetchSettings}
-                aria-expanded={Boolean(settingsTab)}
-                aria-label={
-                  settingsTab
-                    ? 'Close Settings'
-                    : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
-                }
-                title={settingsTab ? 'Close Settings' : 'Settings'}
-                leadingIcon={<Settings className="h-4 w-4 shrink-0" />}
-              >
-                Settings
-              </ExpressiveButton>
-            ) : (
-              <ExpressiveIconButton
-                variant="outlined"
-                toggled={Boolean(settingsTab)}
-                size={44}
-                onClick={() => {
-                  setQuickSheetOpen(false);
-                  setHandoffNoteOpen(false);
-                  setSettingsTab((curr) => (curr ? null : 'account'));
-                }}
-                onPointerEnter={handlePrefetchSettings}
-                onFocus={handlePrefetchSettings}
-                onTouchStart={handlePrefetchSettings}
-                aria-expanded={Boolean(settingsTab)}
-                ariaLabel={
-                  settingsTab
-                    ? 'Close Settings'
-                    : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
-                }
-                title={settingsTab ? 'Close Settings' : 'Settings'}
-              >
-                <Settings className="h-4 w-4 shrink-0" />
-              </ExpressiveIconButton>
-            )}
-          </div>
-        </div>
-      </header>
 
       {/* Main Content Container (Safe-area header top clearance + bottom clearance prevents navbar/dock overlap) */}
       <main

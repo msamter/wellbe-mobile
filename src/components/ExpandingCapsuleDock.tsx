@@ -101,9 +101,13 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
   }) => {
     const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const tabsRowRef = useRef<HTMLDivElement>(null);
-    const lastScrollYRef = useRef(0);
     const [pillRect, setPillRect] = useState<{ x: number; width: number } | null>(null);
-    const [scrollVisible, setScrollVisible] = useState(true);
+
+    const forceVisible = activeTab === 'coach' || quickCheckInOpen || locked;
+    const { isVisible, reveal } = useScrollChromeVisibility({
+      activeTab,
+      forceVisible,
+    });
 
     const activeIdx = CAPSULE_NAV_TABS.findIndex((t) => t.id === activeTab);
 
@@ -146,59 +150,6 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       };
     }, [measureActivePill]);
 
-    // Always reveal toolbar on tab switch, Coach single-viewport screen, or open quick sheet
-    useEffect(() => {
-      setScrollVisible(true);
-      lastScrollYRef.current = typeof window !== 'undefined' ? window.scrollY : 0;
-    }, [activeTab, quickCheckInOpen, locked]);
-
-    // M3 Expressive Scroll-Aware Hide/Show: smoothly springs down past 24px on scroll down, bounces back on scroll up
-    useEffect(() => {
-      if (typeof window === 'undefined') return;
-      if (activeTab === 'coach' || quickCheckInOpen || locked) {
-        setScrollVisible(true);
-        return;
-      }
-
-      lastScrollYRef.current = window.scrollY;
-      let rafId: number | null = null;
-      let lastVisible = true;
-
-      const updateVisible = (next: boolean) => {
-        if (next === lastVisible) return;
-        lastVisible = next;
-        setScrollVisible(next);
-      };
-
-      const onScroll = () => {
-        if (rafId !== null) return;
-        rafId = window.requestAnimationFrame(() => {
-          rafId = null;
-          const currentY = Math.max(0, window.scrollY);
-          const prevY = lastScrollYRef.current;
-          const delta = currentY - prevY;
-
-          if (currentY <= 24) {
-            updateVisible(true);
-          } else if (delta > 6 && currentY > 24) {
-            updateVisible(false);
-          } else if (delta < -4) {
-            updateVisible(true);
-          }
-          lastScrollYRef.current = currentY;
-        });
-      };
-
-      window.addEventListener('scroll', onScroll, { passive: true });
-      return () => {
-        window.removeEventListener('scroll', onScroll);
-        if (rafId !== null) {
-          window.cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-      };
-    }, [activeTab, quickCheckInOpen, locked]);
-
     const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
       if (locked) return;
       let nextIdx = idx;
@@ -235,7 +186,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
         data-locked={locked ? 'true' : 'false'}
         data-visible={isVisible ? 'true' : 'false'}
         data-no-drag-scroll="true"
-        onFocus={() => setScrollVisible(true)}
+        onFocus={reveal}
         initial={effectiveReduceMotion ? false : { y: 80, opacity: 0 }}
         animate={{
           y: isVisible ? 0 : 104,

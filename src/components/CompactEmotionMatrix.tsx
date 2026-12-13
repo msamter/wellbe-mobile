@@ -223,29 +223,101 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         animate={{
           borderRadius: isActive ? activeRadius : restRadius,
         }}
-        className={`wb-emotion-tile-cell relative min-w-0 ${
-          isSheet
-            ? 'h-full w-full min-h-0'
-            : isInline
-              ? 'w-full sm:h-full sm:min-h-0'
-              : 'w-full'
-        } ${isGlowing || isPulsing || isAnimating ? 'z-10' : ''}`}
+        transition={spatialSpring}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectItem(emotion, globalIdx);
+        }}
+        onDragStart={(e) => e.preventDefault()}
+        onKeyDown={(e) => onKeyDownItem(e, globalIdx)}
+        onFocus={() => onFocusItem(globalIdx)}
+        className={`wb-emotion-tile group relative isolate flex w-full min-w-0 select-none touch-manipulation flex-row items-center justify-between gap-2 text-left ${
+          isActive
+            ? 'hover:brightness-[1.03]'
+            : 'hover:brightness-[0.98] dark:hover:brightness-[1.06]'
+        } ${tileSizeClass}`}
+        style={
+          {
+            color: isActive ? qStyle.ink : qStyle.fg,
+            '--tile-border': isActive ? qStyle.solid : qStyle.border,
+            '--tile-border-hover': isActive
+              ? qStyle.solid
+              : `color-mix(in srgb, ${qStyle.solid} 64%, ${qStyle.border})`,
+            '--tile-solid': qStyle.solid,
+            '--tile-emotion-glow': personalGlow,
+            '--tile-hover-glow': `0 6px 16px -6px color-mix(in srgb, ${personalGlow} 42%, transparent)`,
+            boxShadow: isActive
+              ? `0 0 0 1.5px ${qStyle.solid}, 0 6px 18px -4px color-mix(in srgb, ${personalGlow} 60%, transparent)`
+              : undefined,
+          } as React.CSSProperties
+        }
       >
-        <motion.div
-          initial={
-            animateEntrance && !reduceMotion
-              ? { opacity: 0, y: 10, scale: 0.95 }
-              : false
-          }
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={entranceSpring}
-          className={
-            isSheet
-              ? 'h-full w-full min-h-0'
-              : isInline
-                ? 'w-full sm:h-full sm:min-h-0'
-                : 'w-full'
-          }
+        {/* Crisp 280ms Quadrant Border Pulse on every tap */}
+        {isPulsing && !reduceMotion && (
+          <span
+            key={`tile-pulse-${pulseSeq}`}
+            aria-hidden="true"
+            className="wb-emotion-border-pulse"
+            style={{ '--tile-pulse-color': personalGlow } as React.CSSProperties}
+          />
+        )}
+
+        {/* Personal-Color Ambient Glow Halo (identical across Quick & Instant Check-In) */}
+        {isGlowing && !reduceMotion && (
+          <span
+            key={`tile-halo-${glowBurstId}`}
+            aria-hidden="true"
+            className="wb-emotion-tile-halo"
+          />
+        )}
+
+        {/* Quadrant Tonal Surface Fill + Specular Micro-Highlight */}
+        <span
+          aria-hidden="true"
+          className="wb-emotion-tile-fill pointer-events-none absolute inset-0 z-0"
+          style={{
+            backgroundColor: isActive ? qStyle.solid : 'var(--surface-card)',
+            backgroundImage: isActive
+              ? `linear-gradient(180deg, color-mix(in srgb, ${personalGlow} 26%, color-mix(in srgb, var(--palette-near-white) 22%, transparent)) 0%, transparent 100%)`
+              : `linear-gradient(${qStyle.bg}, ${qStyle.bg})`,
+          }}
+        />
+
+        {/* M3 Expressive Personal-Color Radial Wave Burst on Tap */}
+        {isPulsing && !reduceMotion && (
+          <span
+            key={`tile-wave-${pulseSeq}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[2] overflow-hidden"
+            style={{ borderRadius: 'inherit' }}
+          >
+            <m.span
+              initial={{ scale: 0.25, opacity: 0.55 }}
+              animate={{ scale: 2.1, opacity: 0 }}
+              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 m-auto aspect-square w-full rounded-full"
+              style={{
+                background: isActive
+                  ? `radial-gradient(circle, color-mix(in srgb, var(--palette-near-white) 52%, transparent) 0%, color-mix(in srgb, ${personalGlow} 40%, transparent) 55%, transparent 75%)`
+                  : `radial-gradient(circle, color-mix(in srgb, ${personalGlow} 58%, transparent) 0%, transparent 72%)`,
+              }}
+            />
+          </span>
+        )}
+
+        {patternAssist && (
+          <span
+            aria-hidden="true"
+            className={`wb-emotion-tile-pattern wb-pattern-${emotion.quadrant} pointer-events-none absolute inset-0 z-[1] ${
+              isActive ? 'opacity-[0.07]' : 'opacity-[0.12]'
+            }`}
+          />
+        )}
+
+        <span
+          className={`relative z-10 flex min-w-0 items-center ${
+            isSheet ? 'gap-2.5 sm:gap-3' : isInline ? 'gap-1.5 sm:gap-2.5' : 'gap-1.5 sm:gap-2'
+          }`}
         >
           <m.span
             aria-hidden="true"
@@ -269,7 +341,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           <span
             className={`wb-emotion-tile-label min-w-0 truncate leading-[1.15] ${
               isInline
-                ? 'text-[12.5px] sm:text-[13.5px]'
+                ? 'text-[12.5px] sm:text-[14px]'
                 : isSheet
                   ? ''
                   : 'text-[13px] sm:text-[13.5px]'
@@ -313,7 +385,11 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           }
         }}
         className={`wb-emotion-tile-cell relative min-w-0 ${
-          isSheet ? 'h-full w-full min-h-0' : 'w-full'
+          isSheet
+            ? 'h-full w-full min-h-0'
+            : isInline
+              ? 'w-full sm:h-full sm:min-h-0'
+              : 'w-full'
         } ${isGlowing || isPulsing || isAnimating ? 'z-10' : ''}`}
       >
         {animateEntrance && !reduceMotion ? (
@@ -321,7 +397,13 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={entranceSpring}
-            className={isSheet ? 'h-full w-full min-h-0' : 'w-full'}
+            className={
+              isSheet
+                ? 'h-full w-full min-h-0'
+                : isInline
+                  ? 'w-full sm:h-full sm:min-h-0'
+                  : 'w-full'
+            }
           >
             {tileButton}
           </m.div>
