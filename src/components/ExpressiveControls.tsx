@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { motion, useReducedMotion, type HTMLMotionProps } from 'motion/react';
+import { m, useReducedMotion, type HTMLMotionProps } from 'motion/react';
 import { Check } from 'lucide-react';
 import { useAccessibility } from '../context/AccessibilityContext';
 import {
@@ -111,7 +111,7 @@ export const ExpressiveButton = React.memo(
         : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
 
       return (
-        <motion.button
+        <m.button
           ref={ref}
           type={type}
           disabled={disabled}
@@ -153,7 +153,7 @@ export const ExpressiveButton = React.memo(
               {trailingIcon}
             </span>
           )}
-        </motion.button>
+        </m.button>
       );
     }
   )
@@ -244,7 +244,7 @@ export const ExpressiveIconButton = React.memo(
         : getM3Spring('fastSpatial', { reduceMotion: false, calmMode });
 
       return (
-        <motion.button
+        <m.button
           ref={ref}
           type={type}
           aria-label={ariaLabel}
@@ -275,7 +275,7 @@ export const ExpressiveIconButton = React.memo(
           {...rest}
         >
           {children}
-        </motion.button>
+        </m.button>
       );
     }
   )
@@ -341,7 +341,7 @@ export const ExpressiveChip = React.memo(
           };
 
       return (
-        <motion.button
+        <m.button
           ref={ref}
           type="button"
           disabled={disabled}
@@ -370,14 +370,14 @@ export const ExpressiveChip = React.memo(
           {...rest}
         >
           {selected && showCheckOnSelect ? (
-            <motion.span
+            <m.span
               initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={spring}
               className="inline-flex shrink-0"
             >
               <Check size={13} strokeWidth={2.8} aria-hidden="true" />
-            </motion.span>
+            </m.span>
           ) : (
             icon && (
               <span aria-hidden="true" className="inline-flex shrink-0">
@@ -389,7 +389,7 @@ export const ExpressiveChip = React.memo(
           {typeof count === 'number' && count > 0 && (
             <span className="opacity-70">{count}</span>
           )}
-        </motion.button>
+        </m.button>
       );
     }
   )

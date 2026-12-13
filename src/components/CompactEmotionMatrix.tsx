@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { Check } from 'lucide-react';
 import { EmotionDef } from '../types/wellbe';
 import { EMOTIONS_16 } from '../data/wellbeData';
@@ -194,7 +194,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         : 'min-h-[44px] px-2.5';
 
     const tileButton = (
-      <motion.button
+      <m.button
         ref={handleRef}
         type="button"
         role={isSheet ? undefined : 'gridcell'}
@@ -291,7 +291,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
             className="pointer-events-none absolute inset-0 z-[2] overflow-hidden"
             style={{ borderRadius: 'inherit' }}
           >
-            <motion.span
+            <m.span
               initial={{ scale: 0.25, opacity: 0.55 }}
               animate={{ scale: 2.1, opacity: 0 }}
               transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
@@ -319,7 +319,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
             isSheet ? 'gap-2.5 sm:gap-3' : 'gap-1.5 sm:gap-2'
           }`}
         >
-          <motion.span
+          <m.span
             aria-hidden="true"
             animate={
               reduceMotion
@@ -337,7 +337,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
               quadrant={emotion.quadrant}
               size={isInline ? 15 : isSheet ? 20 : 17}
             />
-          </motion.span>
+          </m.span>
           <span
             className={`wb-emotion-tile-label min-w-0 truncate leading-[1.15] ${
               isInline
@@ -353,7 +353,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
 
         <AnimatePresence initial={false}>
           {isActive && (
-            <motion.span
+            <m.span
               key="check-badge"
               aria-hidden="true"
               initial={reduceMotion ? false : { scale: 0, rotate: -26, opacity: 0 }}
@@ -369,10 +369,10 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
               }}
             >
               <Check className={isSheet ? 'h-3 w-3' : 'h-2.5 w-2.5'} strokeWidth={3} />
-            </motion.span>
+            </m.span>
           )}
         </AnimatePresence>
-      </motion.button>
+      </m.button>
     );
 
     return (
@@ -389,14 +389,14 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         } ${isGlowing || isPulsing || isAnimating ? 'z-10' : ''}`}
       >
         {animateEntrance && !reduceMotion ? (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={entranceSpring}
             className={isSheet ? 'h-full w-full min-h-0' : 'w-full'}
           >
             {tileButton}
-          </motion.div>
+          </m.div>
         ) : (
           tileButton
         )}

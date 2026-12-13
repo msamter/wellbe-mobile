@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
 import {
   ChevronDown,
   ChevronUp,
@@ -166,7 +166,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
             className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
             style={{ borderRadius: 'inherit' }}
           >
-            <motion.span
+            <m.span
               initial={{ x: '-115%', opacity: 0 }}
               animate={{ x: '115%', opacity: [0, calmMode ? 0.12 : 0.22, 0] }}
               transition={{
@@ -414,7 +414,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
     }
 
     return (
-      <motion.article
+      <m.article
         data-pending-delete={isPendingDelete ? 'true' : 'false'}
         data-spotlight={isSpotlightActive ? 'active' : 'idle'}
         initial={{
@@ -428,7 +428,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
         style={rowStyle}
       >
         {rowInner}
-      </motion.article>
+      </m.article>
     );
   }
 );
@@ -1193,7 +1193,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   className={!isGroupAboveFold ? 'wb-log-day-group' : undefined}
                 >
                   {shouldAnimateGroup ? (
-                    <motion.div
+                    <m.div
                       initial={{
                         opacity: 0,
                         y: calmMode ? 8 : 14,
@@ -1203,7 +1203,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                       transition={groupSpring}
                     >
                       {groupBody}
-                    </motion.div>
+                    </m.div>
                   ) : (
                     <div>{groupBody}</div>
                   )}

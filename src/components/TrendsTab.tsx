@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
 import {
   Area,
   Bar,
@@ -391,7 +391,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
             <h1 className="wb-m3-display mt-1 text-[30px] text-[var(--ink-primary)] sm:text-[36px]">
               Trends
             </h1>
-            <motion.p
+            <m.p
               key={`${rangeDays}-${analytics.rangeLabel}`}
               initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
               animate={{ opacity: 1, y: 0 }}
@@ -399,7 +399,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
               className="mt-1 text-sm font-medium text-[var(--ink-secondary)] tabular-nums"
             >
               {analytics.rangeLabel}
-            </motion.p>
+            </m.p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -475,7 +475,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
               </p>
             </div>
             {analytics.totalLoggedInRange > 0 && (
-              <motion.span
+              <m.span
                 key={`dist-count-${rangeDays}-${analytics.totalLoggedInRange}`}
                 initial={reduceMotion ? false : { opacity: 0.5, scale: 0.94 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -484,7 +484,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
               >
                 {analytics.totalLoggedInRange}{' '}
                 {analytics.totalLoggedInRange === 1 ? 'log' : 'logs'} · {rangeDays}D
-              </motion.span>
+              </m.span>
             )}
           </div>
 
@@ -525,7 +525,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         aria-valuemin={0}
                         aria-valuemax={100}
                       >
-                        <motion.div
+                        <m.div
                           initial={reduceMotion ? false : { scaleX: 0 }}
                           animate={{ scaleX: scale }}
                           transition={getM3Spring('defaultSpatial', {
@@ -573,7 +573,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                   </p>
                 </div>
                 {selectedDay && (
-                  <motion.span
+                  <m.span
                     key={`badge-${selectedDay.dateKey}`}
                     initial={reduceMotion ? false : { opacity: 0.5, scale: 0.94 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -587,7 +587,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         ? `${selectedDay.avgMood.toFixed(1)}/5.0`
                         : 'No log'}
                     </span>
-                  </motion.span>
+                  </m.span>
                 )}
               </div>
 
@@ -700,7 +700,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     {analytics.last7Series.map((day) => {
                       const active = selectedDay?.dateKey === day.dateKey;
                       return (
-                        <motion.button
+                        <m.button
                           key={day.dateKey}
                           type="button"
                           aria-pressed={active}
@@ -748,7 +748,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                           >
                             {day.avgMood !== null ? day.avgMood.toFixed(1) : '—'}
                           </span>
-                        </motion.button>
+                        </m.button>
                       );
                     })}
                   </div>
@@ -756,7 +756,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
 
                 {/* Synchronized Selected-Day Context Bar */}
                 {selectedDay && (
-                  <motion.div
+                  <m.div
                     key={`context-${selectedDay.dateKey}`}
                     initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -813,7 +813,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         {selectedDayTags.join(' · ')}
                       </span>
                     )}
-                  </motion.div>
+                  </m.div>
                 )}
               </div>
             </section>
@@ -877,7 +877,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="wb-m3-eyebrow text-[var(--ink-muted)]">Mind-Body Pattern</p>
-                <motion.h2
+                <m.h2
                   id="mind-body-pattern-heading"
                   key={`pattern-title-${corrMetric}`}
                   initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
@@ -886,7 +886,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                   className="wb-m3-headline mt-1 text-[18px] text-[var(--ink-primary)] sm:text-[19px]"
                 >
                   {corrMetric === 'sleep' ? 'Sleep & Mood Pattern' : 'Movement & Mood Pattern'}
-                </motion.h2>
+                </m.h2>
               </div>
 
               <div
@@ -921,7 +921,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
             </div>
 
             {/* Primary Plain-English Takeaway (Gentle, Non-Judgmental Expressive Pull-Quote) */}
-            <motion.div
+            <m.div
               key={`takeaway-${corrMetric}-${rangeDays}`}
               initial={reduceMotion ? false : { opacity: 0.45, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
@@ -942,7 +942,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                   </p>
                 </div>
               </div>
-            </motion.div>
+            </m.div>
 
             {((corrMetric === 'sleep' && !wearableSensors.sleep) ||
               (corrMetric === 'steps' && !wearableSensors.steps)) && (

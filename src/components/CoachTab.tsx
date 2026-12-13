@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
   MessageSquare,
@@ -79,8 +79,7 @@ const CoachMessageRow: React.FC<CoachMessageRowProps> = React.memo(
       calmMode,
     });
     return (
-      <motion.div
-        layout={false}
+      <m.div
         initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={entranceTransition}
@@ -151,7 +150,7 @@ const CoachMessageRow: React.FC<CoachMessageRowProps> = React.memo(
             </p>
           )}
         </div>
-      </motion.div>
+      </m.div>
     );
   }
 );
@@ -706,7 +705,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
 
               <AnimatePresence>
                 {isSending && (
-                  <motion.div
+                  <m.div
                     key="coach-thinking"
                     initial={effectiveReduceMotion ? false : { opacity: 0, y: 10, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -742,7 +741,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                         <ExpressiveSkeletonBone width="68%" height={10} />
                       </div>
                     </div>
-                  </motion.div>
+                  </m.div>
                 )}
               </AnimatePresence>
             </div>

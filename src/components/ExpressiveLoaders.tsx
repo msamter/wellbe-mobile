@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
 import { useAccessibility } from '../context/AccessibilityContext';
 import {
   getM3Spring,
@@ -47,7 +47,7 @@ export const ExpressiveSkeletonBone: React.FC<ExpressiveSkeletonBoneProps> = ({
       }}
     >
       {!effectiveReduceMotion && (
-        <motion.div
+        <m.div
           initial={{ x: '-100%' }}
           animate={{ x: '100%' }}
           transition={{
@@ -151,7 +151,7 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
         backgroundColor: m3SurfaceTokens.primaryContainer,
       }}
     >
-      <motion.div
+      <m.div
         animate={
           effectiveReduceMotion
             ? { borderRadius: '10px', scale: 1, rotate: 0 }
@@ -191,7 +191,7 @@ export const ExpressiveCardSkeleton: React.FC<{
   });
 
   return (
-    <motion.div
+    <m.div
       initial={effectiveReduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={effectiveReduceMotion ? undefined : { opacity: 0, scale: 0.97 }}
@@ -233,7 +233,7 @@ export const ExpressiveCardSkeleton: React.FC<{
           borderRadius={m3Shapes.selectedChip}
         />
       </div>
-    </motion.div>
+    </m.div>
   );
 };
 
@@ -256,14 +256,14 @@ export const ExpressiveStaggerReveal: React.FC<{
   });
 
   return (
-    <motion.div
+    <m.div
       initial={effectiveReduceMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={transition}
       className={className}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 };
 

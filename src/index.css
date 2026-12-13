@@ -3122,10 +3122,12 @@ html.dark[data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"] {
   gap: 3px;
 }
 
-/* GPU-Composited Sliding Active Tab Highlight Squircle (shared layoutId spring) */
+/* GPU-Composited Sliding Active Tab Highlight Squircle (measured translate3d + width spring) */
 .wb-capsule-active-pill {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
   z-index: 0;
   border-radius: 18px;
   background: var(--capsule-pill-bg);
@@ -3137,6 +3139,7 @@ html.dark[data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"] {
 /* Individual Tab Button (Inactive pill <-> Active expanding 18px squircle) */
 .wb-capsule-tab {
   position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
