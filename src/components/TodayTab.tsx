@@ -1259,9 +1259,9 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         </section>
 
         {/* Main Responsive Desktop Bento: Left = Latest Emotion Card + 16-Emotion Check-In Matrix, Right = Nudges & Somatic Resets */}
-        <div className="grid grid-cols-1 gap-2.5 sm:gap-3.5 lg:grid-cols-12 lg:items-start lg:gap-5">
+        <div className="grid grid-cols-1 gap-2.5 sm:gap-3.5 lg:grid-cols-12 lg:items-stretch lg:gap-5">
           {/* Left Primary Column */}
-          <div className="min-w-0 space-y-2 sm:space-y-3 lg:col-span-7">
+          <div className="flex min-w-0 flex-col gap-2 sm:gap-3 lg:col-span-7">
             {/* Latest Emotion Card (2px Active Outline + Finite 8s Ambient Glow + Inside-Box Definition & Physical Cues) */}
             <section
               aria-label="Latest logged emotion"
@@ -1442,13 +1442,13 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
               </div>
             </section>
 
-            {/* 16-Emotion Quick Check-In Grid (Shared Compact Inline Matrix sized to fit one window) */}
+            {/* 16-Emotion Quick Check-In Grid (Compact on mobile, expands to fill available dashboard space on tablet & desktop) */}
             <section
               ref={quickCheckInCardRef}
               aria-labelledby="checkin-matrix-heading"
-              className="wb-surface wb-today-checkin-card min-w-0 rounded-2xl p-2 sm:p-3"
+              className="wb-surface wb-today-checkin-card flex min-w-0 flex-1 flex-col rounded-2xl p-2 sm:p-3.5 lg:p-4"
             >
-              <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2 sm:mb-2">
+              <div className="mb-1.5 flex min-w-0 shrink-0 items-center justify-between gap-2 sm:mb-3">
                 <div className="min-w-0 flex-1">
                   <h2
                     ref={checkInHeadingRef}
@@ -1493,6 +1493,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                 glowBurstId={glowBurstId}
                 recedeQuadrants
                 ariaLabel="16-emotion quick check-in matrix"
+                className="sm:flex-1"
               />
 
             {/* Inline Post-Tap Optional Context Tags & Journal Note Drawer (Isolated from TodayTab & matrix renders) */}

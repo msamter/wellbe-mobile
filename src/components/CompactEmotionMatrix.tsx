@@ -188,7 +188,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
     const tapRadius = isSheet ? '9px' : '8px';
 
     const tileSizeClass = isInline
-      ? 'wb-emotion-tile-inline px-2 sm:px-2.5'
+      ? 'wb-emotion-tile-inline sm:h-full px-2 sm:px-3.5 lg:px-4'
       : isSheet
         ? 'wb-emotion-tile-sheet h-full w-full min-h-0 px-3.5 sm:px-5'
         : 'min-h-[44px] px-2.5';
@@ -203,7 +203,11 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           }
         }}
         className={`wb-emotion-tile-cell relative min-w-0 ${
-          isSheet ? 'h-full w-full min-h-0' : 'w-full'
+          isSheet
+            ? 'h-full w-full min-h-0'
+            : isInline
+              ? 'w-full sm:h-full sm:min-h-0'
+              : 'w-full'
         } ${isGlowing || isPulsing || isAnimating ? 'z-10' : ''}`}
       >
         <motion.div
@@ -214,7 +218,13 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           }
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={entranceSpring}
-          className={isSheet ? 'h-full w-full min-h-0' : 'w-full'}
+          className={
+            isSheet
+              ? 'h-full w-full min-h-0'
+              : isInline
+                ? 'w-full sm:h-full sm:min-h-0'
+                : 'w-full'
+          }
         >
           <motion.button
             ref={handleRef}
@@ -338,7 +348,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
 
           <span
             className={`relative z-10 flex min-w-0 items-center ${
-              isSheet ? 'gap-2.5 sm:gap-3' : 'gap-1.5 sm:gap-2'
+              isSheet ? 'gap-2.5 sm:gap-3' : isInline ? 'gap-1.5 sm:gap-2.5' : 'gap-1.5 sm:gap-2'
             }`}
           >
             <motion.span
@@ -363,7 +373,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
             <span
               className={`wb-emotion-tile-label min-w-0 truncate leading-[1.15] ${
                 isInline
-                  ? 'text-[12.5px] sm:text-[13.5px]'
+                  ? 'text-[12.5px] sm:text-[14px]'
                   : isSheet
                     ? ''
                     : 'text-[13px] sm:text-[13.5px]'
@@ -383,14 +393,17 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
                 exit={reduceMotion ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
                 transition={spatialSpring}
                 className={`relative z-10 flex shrink-0 items-center justify-center rounded-full ${
-                  isSheet ? 'h-5 w-5' : 'h-4 w-4'
+                  isSheet ? 'h-5 w-5' : isInline ? 'h-4 w-4 sm:h-5 sm:w-5' : 'h-4 w-4'
                 }`}
                 style={{
                   backgroundColor: qStyle.ink,
                   color: qStyle.solid,
                 }}
               >
-                <Check className={isSheet ? 'h-3 w-3' : 'h-2.5 w-2.5'} strokeWidth={3} />
+                <Check
+                  className={isSheet ? 'h-3 w-3' : isInline ? 'h-2.5 w-2.5 sm:h-3 sm:w-3' : 'h-2.5 w-2.5'}
+                  strokeWidth={3}
+                />
               </motion.span>
             )}
           </AnimatePresence>
@@ -732,7 +745,7 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
 
     const matrixSpacingClass =
       resolvedMode === 'inline'
-        ? 'wb-emotion-matrix-inline gap-1 sm:gap-x-3 sm:gap-y-2'
+        ? 'wb-emotion-matrix-inline gap-1 sm:grid-rows-2 sm:gap-x-3 sm:gap-y-2.5 lg:gap-x-3.5 lg:gap-y-3'
         : 'gap-3 sm:gap-x-4 sm:gap-y-3.5';
 
     return (
@@ -752,11 +765,15 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
               aria-label={quadrantHeading}
               data-quadrant-group={q.key}
               {...(recedeQuadrants ? { 'data-edge-recede': '' } : {})}
-              className="min-w-0 rounded-xl"
+              className={`min-w-0 rounded-xl ${
+                resolvedMode === 'inline' ? 'sm:flex sm:h-full sm:min-h-0 sm:flex-col' : ''
+              }`}
             >
               <div
                 className={`grid grid-cols-2 ${
-                  resolvedMode === 'inline' ? 'gap-1 sm:gap-1.5' : 'gap-1.5'
+                  resolvedMode === 'inline'
+                    ? 'gap-1 sm:h-full sm:flex-1 sm:grid-rows-2 sm:gap-2 lg:gap-2.5'
+                    : 'gap-1.5'
                 }`}
                 role="row"
               >
