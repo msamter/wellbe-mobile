@@ -33,7 +33,6 @@ import {
   INITIAL_NUDGES,
   INITIAL_ROUTINES,
   RESET_PROTOCOLS,
-  buildSeedData,
   getDayWindowFromHour,
   toLocalDateKey,
 } from './data/wellbeData';
@@ -379,11 +378,8 @@ ToastHost.displayName = 'ToastHost';
 
 export default function App() {
   const a11y = useAccessibility();
-  const seedRef = useRef<{ entries: MoodEntry[]; biometrics: DailyBiometrics[] } | null>(null);
-  const getSeed = () => {
-    if (!seedRef.current) seedRef.current = buildSeedData();
-    return seedRef.current;
-  };
+  const needsEntriesSeedRef = useRef(false);
+  const needsBiometricsSeedRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const activeTabRef = useRef<AppTab>(activeTab);
@@ -399,13 +395,40 @@ export default function App() {
   });
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
 
-  // Hardened localStorage hydration with schema validation & corruption fallbacks
+  // Hardened localStorage hydration with schema validation & lazy cold-start seeding
   const [entries, setEntries] = useState<MoodEntry[]>(() =>
-    safeReadStorage(STORAGE_KEYS.entries, sanitizeEntries, () => getSeed().entries)
+    safeReadStorage(STORAGE_KEYS.entries, sanitizeEntries, () => {
+      needsEntriesSeedRef.current = true;
+      return [];
+    })
   );
   const [biometrics, setBiometrics] = useState<DailyBiometrics[]>(() =>
-    safeReadStorage(STORAGE_KEYS.biometrics, sanitizeBiometrics, () => getSeed().biometrics)
+    safeReadStorage(STORAGE_KEYS.biometrics, sanitizeBiometrics, () => {
+      needsBiometricsSeedRef.current = true;
+      return [];
+    })
   );
+
+  // Populate demo seed data dynamically ONLY on first-ever cold visit (never downloaded by returning users)
+  useEffect(() => {
+    if (!needsEntriesSeedRef.current && !needsBiometricsSeedRef.current) return;
+    let cancelled = false;
+    void import('./data/seedData').then(({ buildSeedData }) => {
+      if (cancelled) return;
+      const seed = buildSeedData();
+      if (needsEntriesSeedRef.current) {
+        needsEntriesSeedRef.current = false;
+        setEntries((prev) => (prev.length > 0 ? [...prev, ...seed.entries] : seed.entries));
+      }
+      if (needsBiometricsSeedRef.current) {
+        needsBiometricsSeedRef.current = false;
+        setBiometrics((prev) => (prev.length > 0 ? prev : seed.biometrics));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [routines, setRoutines] = useState<ScheduledRoutine[]>(() =>
     safeReadStorage(STORAGE_KEYS.routines, sanitizeRoutines, () => INITIAL_ROUTINES)
   );
@@ -1221,20 +1244,24 @@ export default function App() {
 
   const handleResetDemoData = useCallback(() => {
     lastTapByEmotionRef.current.clear();
-    const fresh = buildSeedData();
-    latestEntryRef.current = fresh.entries[0] ?? null;
-    lastQuickLogRef.current = null;
-    setSelectedSync([]);
-    setHandoffEntry(null);
-    setHandoffNoteOpen(false);
-    setEntries(fresh.entries);
-    setBiometrics(fresh.biometrics);
-    setRoutines(INITIAL_ROUTINES);
-    setNudges(INITIAL_NUDGES);
-    showToast(
-      'Sample 30-day data restored',
-      'Local mood journal & Pixel Watch telemetry refreshed'
-    );
+    needsEntriesSeedRef.current = false;
+    needsBiometricsSeedRef.current = false;
+    void import('./data/seedData').then(({ buildSeedData }) => {
+      const fresh = buildSeedData();
+      latestEntryRef.current = fresh.entries[0] ?? null;
+      lastQuickLogRef.current = null;
+      setSelectedSync([]);
+      setHandoffEntry(null);
+      setHandoffNoteOpen(false);
+      setEntries(fresh.entries);
+      setBiometrics(fresh.biometrics);
+      setRoutines(INITIAL_ROUTINES);
+      setNudges(INITIAL_NUDGES);
+      showToast(
+        'Sample 30-day data restored',
+        'Local mood journal & Pixel Watch telemetry refreshed'
+      );
+    });
   }, [setSelectedSync, showToast]);
 
   const handleClearAllEntries = useCallback(() => {
