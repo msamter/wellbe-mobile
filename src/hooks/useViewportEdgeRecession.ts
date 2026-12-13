@@ -1,4 +1,9 @@
 import { useEffect, useRef } from 'react';
+import {
+  safeAddMediaListener,
+  safeMatchMedia,
+  safePrefersReducedMotion,
+} from '../utils/browser';
 
 /* ==========================================================================
    WELLBE+ 60fps Dual-Edge Scroll-Linked Atmospheric Depth Engine
@@ -50,10 +55,7 @@ function isReduceMotionActive(settingReduceMotion: boolean): boolean {
   if (attr === 'false') return false;
   if (html.classList.contains('reduce-motion')) return true;
   if (html.classList.contains('allow-motion')) return false;
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 function parsePx(value: string, fallback: number): number {
@@ -353,24 +355,26 @@ export function useViewportEdgeRecession(
 
     triggerRecalcRef.current = scheduleFullRecalc;
 
-    const onScroll = () => scheduleFrame();
+    const onScroll = () => {
+      if (optionsRef.current.disabled) return;
+      scheduleFrame();
+    };
     const onResize = () => {
       needsMetricsRefresh = true;
+      if (optionsRef.current.disabled) return;
       scheduleFrame();
     };
 
-    const motionMq =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
+    const motionMq = safeMatchMedia('(prefers-reduced-motion: reduce)');
     const onMotionPrefChange = () => scheduleFullRecalc();
-    motionMq?.addEventListener('change', onMotionPrefChange);
+    const cleanupMotionListener = safeAddMediaListener(motionMq, onMotionPrefChange);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
 
     const resizeObserver = new ResizeObserver(() => {
       needsMetricsRefresh = true;
+      if (optionsRef.current.disabled) return;
       scheduleFrame();
     });
     resizeObserver.observe(container);
@@ -416,7 +420,7 @@ export function useViewportEdgeRecession(
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
-      motionMq?.removeEventListener('change', onMotionPrefChange);
+      cleanupMotionListener();
       resizeObserver.disconnect();
       mutationObserver.disconnect();
       rootAttrObserver.disconnect();

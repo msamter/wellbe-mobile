@@ -2,6 +2,7 @@ import React, {
   Suspense,
   forwardRef,
   lazy,
+  startTransition,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -35,11 +36,10 @@ import {
   INITIAL_NUDGES,
   INITIAL_ROUTINES,
   RESET_PROTOCOLS,
-  buildSeedData,
   getDayWindowFromHour,
   toLocalDateKey,
 } from './data/wellbeData';
-import { computeActiveStreak, computeAnalytics } from './utils/analytics';
+import { computeActiveStreak } from './utils/streak';
 import {
   safeReadStorage,
   safeWriteStorage,
@@ -55,18 +55,25 @@ import type { SettingsTabId } from './components/SettingsModal';
 import { ExpandingCapsuleDock } from './components/ExpandingCapsuleDock';
 import { ExpressiveTabSkeleton } from './components/ExpressiveLoaders';
 import { ExpressiveButton, ExpressiveIconButton } from './components/ExpressiveControls';
+import { ErrorBoundary } from './components/ErrorBoundary';
+
+const loadRoutinesTab = () => import('./components/RoutinesTab');
+const loadLogTab = () => import('./components/LogTab');
+const loadTrendsTab = () => import('./components/TrendsTab');
+const loadCoachTab = () => import('./components/CoachTab');
+const loadSettingsModal = () => import('./components/SettingsModal');
 
 const RoutinesTab = lazy(() =>
-  import('./components/RoutinesTab').then((m) => ({ default: m.RoutinesTab }))
+  loadRoutinesTab().then((m) => ({ default: m.RoutinesTab }))
 );
 const LogTab = lazy(() =>
-  import('./components/LogTab').then((m) => ({ default: m.LogTab }))
+  loadLogTab().then((m) => ({ default: m.LogTab }))
 );
 const TrendsTab = lazy(() =>
-  import('./components/TrendsTab').then((m) => ({ default: m.TrendsTab }))
+  loadTrendsTab().then((m) => ({ default: m.TrendsTab }))
 );
 const CoachTab = lazy(() =>
-  import('./components/CoachTab').then((m) => ({ default: m.CoachTab }))
+  loadCoachTab().then((m) => ({ default: m.CoachTab }))
 );
 const loadSomaticPlayers = () => import('./components/SomaticPlayers');
 const ProtocolPlayerModal = lazy(() =>
@@ -92,13 +99,39 @@ const TherapistSummaryModal = lazy(() =>
   loadModalsAndCommandBar().then((m) => ({ default: m.TherapistSummaryModal }))
 );
 const SettingsModal = lazy(() =>
-  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+  loadSettingsModal().then((m) => ({ default: m.SettingsModal }))
 );
+
+const prefetchedChunks = new Set<string>();
+function shouldPrefetchChunks(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  if (conn?.saveData) return false;
+  if (conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return false;
+  return true;
+}
+
+function prefetchChunk(key: string, loader: () => Promise<unknown>): void {
+  if (prefetchedChunks.has(key) || !shouldPrefetchChunks()) return;
+  prefetchedChunks.add(key);
+  void loader().catch(() => {
+    prefetchedChunks.delete(key);
+  });
+}
 import { cancelActiveDragScroll, useGlobalDragToScroll } from './hooks/useDragToScroll';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { useViewportEdgeRecession } from './hooks/useViewportEdgeRecession';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 import { useAccessibility } from './context/AccessibilityContext';
+import {
+  safeAddMediaListener,
+  safeMatchMedia,
+  safePrefersReducedMotion,
+} from './utils/browser';
 import {
   DEFAULT_WEARABLES_STATE,
   WearableSettingsState,
@@ -129,11 +162,7 @@ function isToastReduceMotion(): boolean {
     if (attr === 'true') return true;
     if (attr === 'false') return false;
   }
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 interface ToastPayload {
@@ -477,11 +506,8 @@ TopUtilityBar.displayName = 'TopUtilityBar';
 
 export default function App() {
   const a11y = useAccessibility();
-  const seedRef = useRef<{ entries: MoodEntry[]; biometrics: DailyBiometrics[] } | null>(null);
-  const getSeed = () => {
-    if (!seedRef.current) seedRef.current = buildSeedData();
-    return seedRef.current;
-  };
+  const needsEntriesSeedRef = useRef(false);
+  const needsBiometricsSeedRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const activeTabRef = useRef<AppTab>(activeTab);
@@ -497,13 +523,40 @@ export default function App() {
   });
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
 
-  // Hardened localStorage hydration with schema validation & corruption fallbacks
+  // Hardened localStorage hydration with schema validation & lazy cold-start seeding
   const [entries, setEntries] = useState<MoodEntry[]>(() =>
-    safeReadStorage(STORAGE_KEYS.entries, sanitizeEntries, () => getSeed().entries)
+    safeReadStorage(STORAGE_KEYS.entries, sanitizeEntries, () => {
+      needsEntriesSeedRef.current = true;
+      return [];
+    })
   );
   const [biometrics, setBiometrics] = useState<DailyBiometrics[]>(() =>
-    safeReadStorage(STORAGE_KEYS.biometrics, sanitizeBiometrics, () => getSeed().biometrics)
+    safeReadStorage(STORAGE_KEYS.biometrics, sanitizeBiometrics, () => {
+      needsBiometricsSeedRef.current = true;
+      return [];
+    })
   );
+
+  // Populate demo seed data dynamically ONLY on first-ever cold visit (never downloaded by returning users)
+  useEffect(() => {
+    if (!needsEntriesSeedRef.current && !needsBiometricsSeedRef.current) return;
+    let cancelled = false;
+    void import('./data/seedData').then(({ buildSeedData }) => {
+      if (cancelled) return;
+      const seed = buildSeedData();
+      if (needsEntriesSeedRef.current) {
+        needsEntriesSeedRef.current = false;
+        setEntries((prev) => (prev.length > 0 ? [...prev, ...seed.entries] : seed.entries));
+      }
+      if (needsBiometricsSeedRef.current) {
+        needsBiometricsSeedRef.current = false;
+        setBiometrics((prev) => (prev.length > 0 ? prev : seed.biometrics));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [routines, setRoutines] = useState<ScheduledRoutine[]>(() =>
     safeReadStorage(STORAGE_KEYS.routines, sanitizeRoutines, () => INITIAL_ROUTINES)
   );
@@ -511,12 +564,10 @@ export default function App() {
     safeReadStorage(STORAGE_KEYS.nudges, sanitizeNudges, () => INITIAL_NUDGES)
   );
   const [settings, setSettings] = useState<AppSettings>(() =>
-    safeReadStorage(STORAGE_KEYS.settings, sanitizeSettings, () => {
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      return { ...DEFAULT_SETTINGS, reduceMotion: prefersReduced };
-    })
+    safeReadStorage(STORAGE_KEYS.settings, sanitizeSettings, () => ({
+      ...DEFAULT_SETTINGS,
+      reduceMotion: safePrefersReducedMotion(),
+    }))
   );
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
@@ -612,61 +663,12 @@ export default function App() {
     };
   }, []);
 
-  // Safe localStorage persistence — idle-scheduled for entries to keep emotion taps <16ms,
-  // with synchronous pagehide/beforeunload flush so zero check-ins are ever lost.
-  const pendingEntriesFlushRef = useRef<MoodEntry[] | null>(null);
-  const entriesWriteHandleRef = useRef<number | null>(null);
-  const isInitialEntriesMountRef = useRef(true);
-
-  useEffect(() => {
-    if (isInitialEntriesMountRef.current) {
-      isInitialEntriesMountRef.current = false;
-      return;
-    }
-    pendingEntriesFlushRef.current = entries;
-
-    const flush = () => {
-      entriesWriteHandleRef.current = null;
-      const snapshot = pendingEntriesFlushRef.current;
-      if (snapshot !== null) {
-        pendingEntriesFlushRef.current = null;
-        safeWriteStorage(STORAGE_KEYS.entries, snapshot);
-      }
-    };
-
-    if (entriesWriteHandleRef.current !== null) {
-      if (typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(entriesWriteHandleRef.current);
-      } else {
-        window.clearTimeout(entriesWriteHandleRef.current);
-      }
-    }
-
-    if (typeof window.requestIdleCallback === 'function') {
-      entriesWriteHandleRef.current = window.requestIdleCallback(flush, { timeout: 250 });
-    } else {
-      entriesWriteHandleRef.current = window.setTimeout(flush, 60);
-    }
-  }, [entries]);
-
-  useEffect(() => {
-    const flushNow = () => {
-      if (pendingEntriesFlushRef.current !== null) {
-        const snapshot = pendingEntriesFlushRef.current;
-        pendingEntriesFlushRef.current = null;
-        safeWriteStorage(STORAGE_KEYS.entries, snapshot);
-      }
-    };
-    window.addEventListener('pagehide', flushNow);
-    window.addEventListener('beforeunload', flushNow);
-    return () => {
-      window.removeEventListener('pagehide', flushNow);
-      window.removeEventListener('beforeunload', flushNow);
-      flushNow();
-    };
-  }, []);
-
+  // Unified idle-scheduled localStorage persistence queue:
+  // Keeps every tap, toggle, sync, and coach send <16ms while flushing synchronously on pagehide/beforeunload.
+  const pendingWritesRef = useRef<Map<string, () => void>>(new Map());
+  const storageWriteHandleRef = useRef<number | null>(null);
   const isInitialPersistRef = useRef({
+    entries: true,
     biometrics: true,
     routines: true,
     nudges: true,
@@ -676,61 +678,125 @@ export default function App() {
     resetDuration: true,
   });
 
+  const flushPendingWrites = useCallback(() => {
+    if (storageWriteHandleRef.current !== null) {
+      if (typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(storageWriteHandleRef.current);
+      } else {
+        window.clearTimeout(storageWriteHandleRef.current);
+      }
+      storageWriteHandleRef.current = null;
+    }
+    if (pendingWritesRef.current.size === 0) return;
+    const writers = Array.from(pendingWritesRef.current.values());
+    pendingWritesRef.current.clear();
+    for (let i = 0; i < writers.length; i += 1) {
+      writers[i]();
+    }
+  }, []);
+
+  const scheduleStorageWrite = useCallback(
+    (key: string, writer: () => void) => {
+      pendingWritesRef.current.set(key, writer);
+      if (storageWriteHandleRef.current !== null) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        storageWriteHandleRef.current = window.requestIdleCallback(flushPendingWrites, {
+          timeout: 250,
+        });
+      } else {
+        storageWriteHandleRef.current = window.setTimeout(flushPendingWrites, 60);
+      }
+    },
+    [flushPendingWrites]
+  );
+
+  useEffect(() => {
+    window.addEventListener('pagehide', flushPendingWrites);
+    window.addEventListener('beforeunload', flushPendingWrites);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingWrites);
+      window.removeEventListener('beforeunload', flushPendingWrites);
+      flushPendingWrites();
+    };
+  }, [flushPendingWrites]);
+
+  useEffect(() => {
+    if (isInitialPersistRef.current.entries) {
+      isInitialPersistRef.current.entries = false;
+      return;
+    }
+    scheduleStorageWrite(STORAGE_KEYS.entries, () =>
+      safeWriteStorage(STORAGE_KEYS.entries, entries)
+    );
+  }, [entries, scheduleStorageWrite]);
+
   useEffect(() => {
     if (isInitialPersistRef.current.biometrics) {
       isInitialPersistRef.current.biometrics = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.biometrics, biometrics);
-  }, [biometrics]);
+    scheduleStorageWrite(STORAGE_KEYS.biometrics, () =>
+      safeWriteStorage(STORAGE_KEYS.biometrics, biometrics)
+    );
+  }, [biometrics, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.routines) {
       isInitialPersistRef.current.routines = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.routines, routines);
-  }, [routines]);
+    scheduleStorageWrite(STORAGE_KEYS.routines, () =>
+      safeWriteStorage(STORAGE_KEYS.routines, routines)
+    );
+  }, [routines, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.nudges) {
       isInitialPersistRef.current.nudges = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.nudges, nudges);
-  }, [nudges]);
+    scheduleStorageWrite(STORAGE_KEYS.nudges, () =>
+      safeWriteStorage(STORAGE_KEYS.nudges, nudges)
+    );
+  }, [nudges, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.settings) {
       isInitialPersistRef.current.settings = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.settings, settings);
-  }, [settings]);
+    scheduleStorageWrite(STORAGE_KEYS.settings, () =>
+      safeWriteStorage(STORAGE_KEYS.settings, settings)
+    );
+  }, [settings, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.coach) {
       isInitialPersistRef.current.coach = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.coach, coachMessages);
-  }, [coachMessages]);
+    scheduleStorageWrite(STORAGE_KEYS.coach, () =>
+      safeWriteStorage(STORAGE_KEYS.coach, coachMessages)
+    );
+  }, [coachMessages, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.wearables) {
       isInitialPersistRef.current.wearables = false;
       return;
     }
-    writeWearablesState(wearables);
-  }, [wearables]);
+    scheduleStorageWrite('wearables', () => writeWearablesState(wearables));
+  }, [wearables, scheduleStorageWrite]);
 
   useEffect(() => {
     if (isInitialPersistRef.current.resetDuration) {
       isInitialPersistRef.current.resetDuration = false;
       return;
     }
-    safeWriteStorage(STORAGE_KEYS.resetDuration, resetDurationState);
-  }, [resetDurationState]);
+    scheduleStorageWrite(STORAGE_KEYS.resetDuration, () =>
+      safeWriteStorage(STORAGE_KEYS.resetDuration, resetDurationState)
+    );
+  }, [resetDurationState, scheduleStorageWrite]);
 
   const handleUpdateWearables = useCallback(
     (
@@ -748,10 +814,7 @@ export default function App() {
   // Apply Light/Dark Color Theme to <html> (AccessibilityProvider manages all 9 a11y data-* attributes)
   useEffect(() => {
     const root = document.documentElement;
-    const mq =
-      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-color-scheme: dark)')
-        : null;
+    const mq = safeMatchMedia('(prefers-color-scheme: dark)');
 
     const applyTheme = () => {
       const shouldBeDark =
@@ -760,8 +823,7 @@ export default function App() {
     };
 
     applyTheme();
-    mq?.addEventListener('change', applyTheme);
-    return () => mq?.removeEventListener('change', applyTheme);
+    return safeAddMediaListener(mq, applyTheme);
   }, [settings.theme]);
 
   // Unified effective settings merging app state with centralized AccessibilityProvider
@@ -792,12 +854,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Global mouse click-and-drag swipe-to-scroll (cancels momentum immediately on tab switch or overlay change)
-  const isAnyOverlayOpen =
+  // Active overlay state (excludes exit-animation mount flags so focus restoration
+  // on close can immediately return focus to triggers in <main>, <header>, or the dock)
+  const isOverlayActive =
     quickSheetOpen ||
-    quickSheetMounted ||
     Boolean(settingsTab) ||
-    settingsDrawerMounted ||
     nudgesModalOpen ||
     therapistModalOpen ||
     commandOpen ||
@@ -805,6 +866,10 @@ export default function App() {
     handoffNoteOpen ||
     Boolean(routineBuilderTarget) ||
     Boolean(activePlayer);
+
+  // Global mouse click-and-drag swipe-to-scroll (cancels momentum immediately on tab switch or overlay change)
+  const isAnyOverlayOpen =
+    isOverlayActive || quickSheetMounted || settingsDrawerMounted;
 
   const mainContentRef = useRef<HTMLElement | null>(null);
   const overscrollStageRef = useRef<HTMLDivElement | null>(null);
@@ -822,30 +887,13 @@ export default function App() {
     disabled: isAnyOverlayOpen || activeTab === 'coach',
   });
 
-  // Live memoized analytics: compute lightweight streak for Today, and compute heavy
-  // 7D/30D correlation/heatmap analytics lazily only when Trends, Coach, or Therapist Summary is active.
+  // Lightweight streak for Today; heavy 7D/30D correlation/heatmap analytics
+  // are computed lazily inside the split TrendsTab, CoachTab, and TherapistSummaryModal chunks.
   const deferredEntries = useDeferredValue(entries);
   const activeStreak = useMemo(
     () => computeActiveStreak(deferredEntries),
     [deferredEntries]
   );
-
-  const needsAnalytics7D =
-    mountedTabs.coach ||
-    ((mountedTabs.trends || therapistModalOpen) && rangeDays === 7);
-  const needsAnalytics30D =
-    (mountedTabs.trends || therapistModalOpen) && rangeDays === 30;
-
-  const analytics7D = useMemo(
-    () => (needsAnalytics7D ? computeAnalytics(deferredEntries, biometrics, 7) : null),
-    [needsAnalytics7D, deferredEntries, biometrics]
-  );
-
-  const analytics = useMemo(() => {
-    if (rangeDays === 7) return analytics7D;
-    if (!needsAnalytics30D) return null;
-    return computeAnalytics(deferredEntries, biometrics, 30);
-  }, [analytics7D, needsAnalytics30D, deferredEntries, biometrics, rangeDays]);
 
   const todayBio = useMemo(() => {
     const key = toLocalDateKey(new Date());
@@ -853,17 +901,26 @@ export default function App() {
   }, [biometrics]);
   const latestEntry = entries[0] ?? null;
 
-  // Derive live Predictive Nudge window averages directly from local entries (no static hardcoded strings)
+  // Derive live Predictive Nudge window averages in a single pass over local entries
   const liveNudges = useMemo<NudgeWindow[]>(() => {
-    const windowStats = (targetWindows: Array<'morn' | 'mid' | 'aft' | 'eve'>) => {
-      const matching = deferredEntries.filter((e) => targetWindows.includes(e.dayWindow));
-      if (matching.length === 0) return { count: 0, avg: null as number | null };
-      const sum = matching.reduce((acc, e) => acc + e.score, 0);
-      return {
-        count: matching.length,
-        avg: Number((sum / matching.length).toFixed(1)),
-      };
+    const buckets = {
+      morning: { sum: 0, count: 0 },
+      afternoon: { sum: 0, count: 0 },
+      evening: { sum: 0, count: 0 },
     };
+    for (let i = 0; i < deferredEntries.length; i += 1) {
+      const e = deferredEntries[i];
+      if (e.dayWindow === 'morn') {
+        buckets.morning.sum += e.score;
+        buckets.morning.count += 1;
+      } else if (e.dayWindow === 'mid' || e.dayWindow === 'aft') {
+        buckets.afternoon.sum += e.score;
+        buckets.afternoon.count += 1;
+      } else {
+        buckets.evening.sum += e.score;
+        buckets.evening.count += 1;
+      }
+    }
 
     return nudges.map((nudge) => {
       const hour = Number(nudge.time.split(':')[0]);
@@ -871,17 +928,16 @@ export default function App() {
       const isAfternoon =
         nudge.id === 'nudge-afternoon' ||
         (Number.isFinite(hour) && hour >= 12 && hour < 20);
-      const targetWindows: Array<'morn' | 'mid' | 'aft' | 'eve'> = isMorning
-        ? ['morn']
-        : isAfternoon
-          ? ['mid', 'aft']
-          : ['eve'];
       const windowLabel = isMorning
         ? 'morning'
         : isAfternoon
           ? 'afternoon'
           : 'evening';
-      const stats = windowStats(targetWindows);
+      const bucket = buckets[windowLabel];
+      const stats =
+        bucket.count > 0
+          ? { count: bucket.count, avg: Number((bucket.sum / bucket.count).toFixed(1)) }
+          : { count: 0, avg: null as number | null };
 
       if (stats.count === 0 || stats.avg === null) {
         return {
@@ -912,8 +968,25 @@ export default function App() {
     setHandoffNoteOpen(false);
     cancelActiveDragScroll();
     toastHostRef.current?.dismiss(true);
-    setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
-    setActiveTab(nextTab);
+    startTransition(() => {
+      setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+      setActiveTab(nextTab);
+    });
+  }, []);
+
+  const handlePrefetchTab = useCallback((tab: AppTab) => {
+    if (tab === 'routines') prefetchChunk('routines', loadRoutinesTab);
+    else if (tab === 'log') prefetchChunk('log', loadLogTab);
+    else if (tab === 'trends') prefetchChunk('trends', loadTrendsTab);
+    else if (tab === 'coach') prefetchChunk('coach', loadCoachTab);
+  }, []);
+
+  const handlePrefetchQuickCheckIn = useCallback(() => {
+    prefetchChunk('modals', loadModalsAndCommandBar);
+  }, []);
+
+  const handlePrefetchSettings = useCallback(() => {
+    prefetchChunk('settings', loadSettingsModal);
   }, []);
 
   // Ensure every primary tab initializes and opens cleanly at scrollTop = 0 (prevents Trends heading clipping)
@@ -1308,20 +1381,24 @@ export default function App() {
 
   const handleResetDemoData = useCallback(() => {
     lastTapByEmotionRef.current.clear();
-    const fresh = buildSeedData();
-    latestEntryRef.current = fresh.entries[0] ?? null;
-    lastQuickLogRef.current = null;
-    setSelectedSync([]);
-    setHandoffEntry(null);
-    setHandoffNoteOpen(false);
-    setEntries(fresh.entries);
-    setBiometrics(fresh.biometrics);
-    setRoutines(INITIAL_ROUTINES);
-    setNudges(INITIAL_NUDGES);
-    showToast(
-      'Sample 30-day data restored',
-      'Local mood journal & Pixel Watch telemetry refreshed'
-    );
+    needsEntriesSeedRef.current = false;
+    needsBiometricsSeedRef.current = false;
+    void import('./data/seedData').then(({ buildSeedData }) => {
+      const fresh = buildSeedData();
+      latestEntryRef.current = fresh.entries[0] ?? null;
+      lastQuickLogRef.current = null;
+      setSelectedSync([]);
+      setHandoffEntry(null);
+      setHandoffNoteOpen(false);
+      setEntries(fresh.entries);
+      setBiometrics(fresh.biometrics);
+      setRoutines(INITIAL_ROUTINES);
+      setNudges(INITIAL_NUDGES);
+      showToast(
+        'Sample 30-day data restored',
+        'Local mood journal & Pixel Watch telemetry refreshed'
+      );
+    });
   }, [setSelectedSync, showToast]);
 
   const handleClearAllEntries = useCallback(() => {
@@ -1346,9 +1423,7 @@ export default function App() {
   }, []);
 
   const handleResetAppDefaults = useCallback(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced = safePrefersReducedMotion();
     setSettings((prev) => ({
       ...DEFAULT_SETTINGS,
       reduceMotion: prefersReduced,
@@ -1478,7 +1553,12 @@ export default function App() {
       }`}
     >
       {/* WCAG 2.2 Skip Link */}
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        className="skip-link"
+        tabIndex={isOverlayActive ? -1 : undefined}
+        aria-hidden={isOverlayActive || undefined}
+      >
         Skip to main content
       </a>
 
@@ -1495,11 +1575,96 @@ export default function App() {
         onToggleSettings={handleToggleSettings}
       />
 
+      {/* Persistent Top Utility Bar (Strict Fixed Single-Row 56px + Safe-Area Top Inset — stays above Settings & Instant Check-In across full enter/exit lifecycle) */}
+      <header
+        data-top-utility-bar="true"
+        data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
+        inert={isFullScreenModalOpen}
+        aria-hidden={isFullScreenModalOpen || undefined}
+        style={{
+          zIndex: isTopOverlayMounted
+            ? 'calc(var(--z-modal) + 2)'
+            : 'var(--z-sticky-header)',
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          height: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
+        }}
+        className="liquid-glass fixed inset-x-0 top-0 box-border shrink-0 border-x-0 border-t-0"
+      >
+        <div className="mx-auto flex h-full max-w-7xl flex-nowrap items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+          {/* Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsTab(null);
+              setQuickSheetOpen(false);
+              handleSelectTab('today');
+            }}
+            className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-xl px-1.5 text-base font-semibold tracking-tight text-[var(--ink-primary)]"
+          >
+            WELLBE+
+          </button>
+
+          {/* Right Utility Control: M3 Expressive Settings Trigger (Pill -> 14px Squircle when open) */}
+          <div className="flex shrink-0 items-center justify-end">
+            {a11y.plainLanguage ? (
+              <ExpressiveButton
+                variant="outlined"
+                size="md"
+                selected={Boolean(settingsTab)}
+                onClick={() => {
+                  setQuickSheetOpen(false);
+                  setHandoffNoteOpen(false);
+                  setSettingsTab((curr) => (curr ? null : 'account'));
+                }}
+                onPointerEnter={handlePrefetchSettings}
+                onFocus={handlePrefetchSettings}
+                onTouchStart={handlePrefetchSettings}
+                aria-expanded={Boolean(settingsTab)}
+                aria-label={
+                  settingsTab
+                    ? 'Close Settings'
+                    : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
+                }
+                title={settingsTab ? 'Close Settings' : 'Settings'}
+                leadingIcon={<Settings className="h-4 w-4 shrink-0" />}
+              >
+                Settings
+              </ExpressiveButton>
+            ) : (
+              <ExpressiveIconButton
+                variant="outlined"
+                toggled={Boolean(settingsTab)}
+                size={44}
+                onClick={() => {
+                  setQuickSheetOpen(false);
+                  setHandoffNoteOpen(false);
+                  setSettingsTab((curr) => (curr ? null : 'account'));
+                }}
+                onPointerEnter={handlePrefetchSettings}
+                onFocus={handlePrefetchSettings}
+                onTouchStart={handlePrefetchSettings}
+                aria-expanded={Boolean(settingsTab)}
+                ariaLabel={
+                  settingsTab
+                    ? 'Close Settings'
+                    : 'Open Settings (Account, Devices, Accessibility, Support, Legal & About)'
+                }
+                title={settingsTab ? 'Close Settings' : 'Settings'}
+              >
+                <Settings className="h-4 w-4 shrink-0" />
+              </ExpressiveIconButton>
+            )}
+          </div>
+        </div>
+      </header>
+
       {/* Main Content Container (Safe-area header top clearance + bottom clearance prevents navbar/dock overlap) */}
       <main
         ref={mainContentRef}
         id="main-content"
         tabIndex={-1}
+        inert={isOverlayActive}
+        aria-hidden={isOverlayActive || undefined}
         className={`mx-auto w-full max-w-7xl px-3.5 focus:outline-none sm:px-6 ${
           activeTab === 'coach'
             ? 'pt-safe-header-coach pb-safe-coach flex min-h-0 flex-1 flex-col overflow-hidden'
@@ -1551,24 +1716,27 @@ export default function App() {
               aria-hidden={activeTab !== 'routines' || undefined}
               className={activeTab !== 'routines' ? 'pointer-events-none' : undefined}
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="routines" />}>
-                <RoutinesTab
-                  routines={routines}
-                  entries={entries}
-                  latestEntry={latestEntry}
-                  resetDurationMin={resetDurationMin}
-                  hasCustomResetDuration={hasCustomResetDuration}
-                  onChangeResetDuration={handleChangeResetDuration}
-                  onOpenNewRoutine={handleOpenNewRoutine}
-                  onEditRoutine={handleEditRoutine}
-                  onDeleteRoutine={handleDeleteRoutine}
-                  onToggleRoutine={handleToggleRoutine}
-                  onRunSequence={handleRunSequence}
-                  onLaunchProtocol={handleLaunchProtocol}
-                  onLaunchPanicAnchor={handleLaunchPanicAnchor}
-                  onSaveGratitude={handleSaveGratitude}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="Routines" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="routines" />}>
+                  <RoutinesTab
+                    isActive={activeTab === 'routines'}
+                    routines={routines}
+                    entries={deferredEntries}
+                    latestEntry={latestEntry}
+                    resetDurationMin={resetDurationMin}
+                    hasCustomResetDuration={hasCustomResetDuration}
+                    onChangeResetDuration={handleChangeResetDuration}
+                    onOpenNewRoutine={handleOpenNewRoutine}
+                    onEditRoutine={handleEditRoutine}
+                    onDeleteRoutine={handleDeleteRoutine}
+                    onToggleRoutine={handleToggleRoutine}
+                    onRunSequence={handleRunSequence}
+                    onLaunchProtocol={handleLaunchProtocol}
+                    onLaunchPanicAnchor={handleLaunchPanicAnchor}
+                    onSaveGratitude={handleSaveGratitude}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
@@ -1583,22 +1751,24 @@ export default function App() {
               aria-hidden={activeTab !== 'log' || undefined}
               className={activeTab !== 'log' ? 'pointer-events-none' : undefined}
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="log" />}>
-                <LogTab
-                  isActive={activeTab === 'log'}
-                  entries={entries}
-                  settings={effectiveSettings}
-                  onDeleteEntry={handleDeleteEntry}
-                  onClearAll={handleClearAllEntries}
-                  onResetDemoData={handleResetDemoData}
-                  onOpenQuickCheckIn={handleOpenQuickSheet}
-                  onNotify={showToast}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="Mood Log" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="log" />}>
+                  <LogTab
+                    isActive={activeTab === 'log'}
+                    entries={deferredEntries}
+                    settings={effectiveSettings}
+                    onDeleteEntry={handleDeleteEntry}
+                    onClearAll={handleClearAllEntries}
+                    onResetDemoData={handleResetDemoData}
+                    onOpenQuickCheckIn={handleOpenQuickSheet}
+                    onNotify={showToast}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
-          {mountedTabs.trends && analytics && (
+          {mountedTabs.trends && (
             <div
               id="tabpanel-trends"
               role="tabpanel"
@@ -1609,23 +1779,26 @@ export default function App() {
               aria-hidden={activeTab !== 'trends' || undefined}
               className={activeTab !== 'trends' ? 'pointer-events-none' : undefined}
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="trends" />}>
-                <TrendsTab
-                  isActive={activeTab === 'trends'}
-                  analytics={analytics}
-                  rangeDays={rangeDays}
-                  settings={effectiveSettings}
-                  wearableSensors={wearables.sensors}
-                  onChangeRange={setRangeDays}
-                  onOpenTherapistSummary={handleOpenTherapistSummary}
-                  onOpenWearableSettings={handleOpenWearableSettings}
-                  onLaunchBreathingReset={handleLaunchBreathingReset}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="Trends" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="trends" />}>
+                  <TrendsTab
+                    isActive={activeTab === 'trends'}
+                    entries={deferredEntries}
+                    biometrics={biometrics}
+                    rangeDays={rangeDays}
+                    settings={effectiveSettings}
+                    wearableSensors={wearables.sensors}
+                    onChangeRange={setRangeDays}
+                    onOpenTherapistSummary={handleOpenTherapistSummary}
+                    onOpenWearableSettings={handleOpenWearableSettings}
+                    onLaunchBreathingReset={handleLaunchBreathingReset}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
 
-          {mountedTabs.coach && analytics7D && (
+          {mountedTabs.coach && (
             <div
               id="tabpanel-coach"
               role="tabpanel"
@@ -1640,19 +1813,21 @@ export default function App() {
                   : 'pointer-events-none'
               }
             >
-              <Suspense fallback={<ExpressiveTabSkeleton variant="coach" />}>
-                <CoachTab
-                  isActive={activeTab === 'coach'}
-                  messages={coachMessages}
-                  analytics={analytics7D}
-                  entries={entries}
-                  settings={effectiveSettings}
-                  onAddMessage={handleAddCoachMessage}
-                  onClearChat={handleClearCoach}
-                  onLaunchProtocol={handleLaunchProtocol}
-                  onOpenTherapistSummary={handleOpenTherapistSummary}
-                />
-              </Suspense>
+              <ErrorBoundary variant="panel" sectionLabel="WELLBE+ Coach" resetKey={activeTab}>
+                <Suspense fallback={<ExpressiveTabSkeleton variant="coach" />}>
+                  <CoachTab
+                    isActive={activeTab === 'coach'}
+                    messages={coachMessages}
+                    biometrics={biometrics}
+                    entries={deferredEntries}
+                    settings={effectiveSettings}
+                    onAddMessage={handleAddCoachMessage}
+                    onClearChat={handleClearCoach}
+                    onLaunchProtocol={handleLaunchProtocol}
+                    onOpenTherapistSummary={handleOpenTherapistSummary}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
         </div>
@@ -1670,7 +1845,9 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onQuickCheckIn={handleToggleQuickSheet}
-        locked={isAnyOverlayOpen}
+        onPrefetchTab={handlePrefetchTab}
+        onPrefetchQuickCheckIn={handlePrefetchQuickCheckIn}
+        locked={isOverlayActive}
         plainLanguage={a11y.plainLanguage}
         quickCheckInOpen={quickSheetOpen}
         reduceMotion={a11y.reduceMotion}
@@ -1741,10 +1918,11 @@ export default function App() {
           />
         )}
 
-        {therapistModalOpen && analytics && (
+        {therapistModalOpen && (
           <TherapistSummaryModal
-            analytics={analytics}
             entries={entries}
+            biometrics={biometrics}
+            rangeDays={rangeDays}
             onClose={() => setTherapistModalOpen(false)}
           />
         )}

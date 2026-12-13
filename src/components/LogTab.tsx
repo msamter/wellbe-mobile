@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
 import {
   ChevronDown,
   ChevronUp,
@@ -17,8 +17,9 @@ import { MOOD_BUCKETS, toLocalDateKey } from '../data/wellbeData';
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { downloadFile, entriesToCsv } from '../utils/analytics';
+import { safePrefersReducedMotion } from '../utils/browser';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
+import { getM3Spring } from '../design/m3ExpressiveTokens';
 import {
   ExpressiveButton,
   ExpressiveChip,
@@ -109,7 +110,6 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
     onStartPendingDelete,
     onUndoPendingDelete,
   }) => {
-    const [rowHovered, setRowHovered] = useState(false);
     const qStyle = getQuadrantStyle(entry.quadrant);
     const secondaryQStyle =
       entry.isBlended && entry.secondaryQuadrant
@@ -131,7 +131,8 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
     const cleanTags = entry.tags.filter((t) => t.trim().length > 0);
 
     const isInInitialWave = rowOrderIdx < MAX_INITIAL_WAVE_ROWS;
-    const waveDelay = isInInitialWave ? rowOrderIdx * WAVE_ROW_STEP_SEC : 0;
+    const shouldAnimateWave = isInInitialWave && !reduceMotion;
+    const waveDelay = shouldAnimateWave ? rowOrderIdx * WAVE_ROW_STEP_SEC : 0;
     const waveAmplitudeY = calmMode ? 10 : 20;
     const waveStartScale = calmMode ? 0.985 : 0.962;
 
@@ -145,63 +146,27 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
       [reduceMotion, calmMode, waveDelay]
     );
 
-    const glyphHoverSpring = useMemo(
-      () => getM3Spring('fastSpatial', { reduceMotion, calmMode }),
-      [reduceMotion, calmMode]
-    );
+    const rowClassName = `wb-log-row relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-[var(--surface-hover)]/45 sm:px-4 sm:py-3 ${
+      isSpotlightActive ? `wb-log-latest-spotlight ${spotlightRadiusClass}` : rowRadiusClass
+    }`;
+    const rowStyle = isSpotlightActive
+      ? ({
+          '--log-spotlight-border': qStyle.solid,
+          '--log-spotlight-glow': spotlightGlowBg,
+        } as React.CSSProperties)
+      : undefined;
 
-    return (
-      <motion.article
-        data-pending-delete={isPendingDelete ? 'true' : 'false'}
-        data-spotlight={isSpotlightActive ? 'active' : 'idle'}
-        initial={
-          reduceMotion
-            ? false
-            : {
-                opacity: 0,
-                y: waveAmplitudeY,
-                scale: waveStartScale,
-              }
-        }
-        animate={
-          isInInitialWave || reduceMotion
-            ? { opacity: 1, y: 0, scale: 1 }
-            : undefined
-        }
-        whileInView={
-          !isInInitialWave && !reduceMotion
-            ? { opacity: 1, y: 0, scale: 1 }
-            : undefined
-        }
-        viewport={
-          !isInInitialWave && !reduceMotion
-            ? { once: true, amount: 0.15 }
-            : undefined
-        }
-        transition={rowWaveSpring}
-        onMouseEnter={() => setRowHovered(true)}
-        onMouseLeave={() => setRowHovered(false)}
-        className={`wb-log-row relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-[var(--surface-hover)]/45 sm:px-4 sm:py-3 ${
-          isSpotlightActive ? `wb-log-latest-spotlight ${spotlightRadiusClass}` : rowRadiusClass
-        }`}
-        style={
-          isSpotlightActive
-            ? ({
-                '--log-spotlight-border': qStyle.solid,
-                '--log-spotlight-glow': spotlightGlowBg,
-              } as React.CSSProperties)
-            : undefined
-        }
-      >
+    const rowInner = (
+      <>
         {/* Material 3 Expressive Top-to-Bottom Tonal Wave Sheen (sweeps softly across each row in cascade order) */}
-        {!reduceMotion && isInInitialWave && (
+        {shouldAnimateWave && (
           <span
             key={`wave-sheen-${waveRunId}`}
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
             style={{ borderRadius: 'inherit' }}
           >
-            <motion.span
+            <m.span
               initial={{ x: '-115%', opacity: 0 }}
               animate={{ x: '115%', opacity: [0, calmMode ? 0.12 : 0.22, 0] }}
               transition={{
@@ -222,34 +187,26 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
             isPendingDelete ? 'opacity-50' : 'opacity-100'
           }`}
         >
-          {/* RULER Quadrant Icon Box with M3 Expressive squircle morph on hover */}
-          <motion.div
-            animate={
-              reduceMotion
-                ? undefined
-                : {
-                    scale: rowHovered ? 1.07 : 1,
-                    borderRadius: rowHovered ? m3Shapes.pill : '12px',
-                  }
+          {/* RULER Quadrant Icon Box with pure-CSS GPU hover morph (zero React re-renders) */}
+          <div
+            data-spotlight={isSpotlightActive ? 'true' : undefined}
+            className="wb-log-row-glyph flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
+            style={
+              {
+                backgroundColor: qStyle.bg,
+                color: qStyle.fg,
+                '--glyph-border': qStyle.border,
+                '--glyph-border-active': qStyle.solid,
+                '--glyph-glow': personalGlow,
+              } as React.CSSProperties
             }
-            transition={glyphHoverSpring}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
-            style={{
-              backgroundColor: qStyle.bg,
-              color: qStyle.fg,
-              border: `1px solid ${isSpotlightActive || rowHovered ? qStyle.solid : qStyle.border}`,
-              boxShadow:
-                (isSpotlightActive || rowHovered) && !reduceMotion
-                  ? `0 0 10px -2px color-mix(in srgb, ${personalGlow} 52%, transparent)`
-                  : undefined,
-            }}
           >
             <AffectiveGlyph
               emotionId={entry.emotionId}
               quadrant={entry.quadrant}
               size={16}
             />
-          </motion.div>
+          </div>
 
           <div className="min-w-0 flex-1 space-y-0.5">
             {/* Single-Line Inline Header: Emotion · Quadrant · Time */}
@@ -356,6 +313,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
                 {isLongNote && !readingComfort && (
                   <button
                     type="button"
+                    data-no-drag-scroll="true"
                     onClick={() => onToggleExpandNote(entry.id)}
                     aria-expanded={isNoteExpanded}
                     aria-label={
@@ -363,7 +321,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
                         ? `Collapse note for ${entry.emotionLabel}`
                         : `Expand note for ${entry.emotionLabel}`
                     }
-                    className="inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                    className="-my-2.5 inline-flex min-h-[44px] shrink-0 items-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
                   >
                     <span>{isNoteExpanded ? 'Less' : 'More'}</span>
                     {isNoteExpanded ? (
@@ -439,11 +397,44 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
             <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           </ExpressiveIconButton>
         )}
-      </motion.article>
+      </>
+    );
+
+    if (!shouldAnimateWave) {
+      return (
+        <article
+          data-pending-delete={isPendingDelete ? 'true' : 'false'}
+          data-spotlight={isSpotlightActive ? 'active' : 'idle'}
+          className={rowClassName}
+          style={rowStyle}
+        >
+          {rowInner}
+        </article>
+      );
+    }
+
+    return (
+      <m.article
+        data-pending-delete={isPendingDelete ? 'true' : 'false'}
+        data-spotlight={isSpotlightActive ? 'active' : 'idle'}
+        initial={{
+          opacity: 0,
+          y: waveAmplitudeY,
+          scale: waveStartScale,
+        }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={rowWaveSpring}
+        className={rowClassName}
+        style={rowStyle}
+      >
+        {rowInner}
+      </m.article>
     );
   }
 );
 MoodLogRow.displayName = 'MoodLogRow';
+
+const LOG_PAGE_SIZE = 40;
 
 export const LogTab: React.FC<LogTabProps> = React.memo(
   ({
@@ -461,6 +452,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     const effectiveReduceMotion = Boolean(osReduced || settings.reduceMotion || a11yReduceMotion);
 
     const [activeBucket, setActiveBucket] = useState<'all' | MoodBucket>('all');
+    const [visibleCount, setVisibleCount] = useState<number>(LOG_PAGE_SIZE);
     const [focusedFilterIdx, setFocusedFilterIdx] = useState(0);
     const [menuOpen, setMenuOpen] = useState(false);
     const [confirmClear, setConfirmClear] = useState(false);
@@ -651,9 +643,16 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       };
     }, [menuOpen, isActive]);
 
+    const activeEntriesRef = useRef<MoodEntry[]>(entries);
+    if (isActive) {
+      activeEntriesRef.current = entries;
+    }
+    const effectiveEntries = isActive ? entries : activeEntriesRef.current;
+
     // Prune stale expanded note & pending delete IDs whenever entries are externally removed or cleared
     useEffect(() => {
-      const validIds = new Set(entries.map((entry) => entry.id));
+      if (!isActive) return;
+      const validIds = new Set(effectiveEntries.map((entry) => entry.id));
 
       setExpandedNoteIds((prev) => {
         if (prev.size === 0) return prev;
@@ -689,23 +688,23 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         });
         return changed ? next : prev;
       });
-    }, [entries]);
+    }, [isActive, effectiveEntries]);
 
     const bucketCounts = useMemo(() => {
-      const counts: Record<string, number> = { all: entries.length };
+      const counts: Record<string, number> = { all: effectiveEntries.length };
       MOOD_BUCKETS.forEach((b) => {
         counts[b.id] = 0;
       });
-      entries.forEach((e) => {
+      effectiveEntries.forEach((e) => {
         if (e.bucket in counts) counts[e.bucket] += 1;
       });
       return counts;
-    }, [entries]);
+    }, [effectiveEntries]);
 
     const filteredEntries = useMemo(() => {
-      if (activeBucket === 'all') return entries;
-      return entries.filter((e) => e.bucket === activeBucket);
-    }, [entries, activeBucket]);
+      if (activeBucket === 'all') return effectiveEntries;
+      return effectiveEntries.filter((e) => e.bucket === activeBucket);
+    }, [effectiveEntries, activeBucket]);
 
     // Trigger emotion-colored outline glow + sequential Quick Check-In quadrant font animation
     // strictly the first time the user visits Mood Log and sees their most recently logged emotion.
@@ -735,11 +734,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
 
       clearSpotlightTimers();
       const targetId = latest.id;
-      const prefersReducedMotion =
-        settings.reduceMotion ||
-        (typeof window !== 'undefined' &&
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const prefersReducedMotion = settings.reduceMotion || safePrefersReducedMotion();
 
       if (prefersReducedMotion) {
         setSpotlight({ entryId: targetId, fontPhase: 'idle', fontBreathing: false });
@@ -799,9 +794,19 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       );
     }, [settings.reduceMotion]);
 
+    useEffect(() => {
+      setVisibleCount(LOG_PAGE_SIZE);
+    }, [activeBucket]);
+
+    const visibleEntries = useMemo(
+      () => filteredEntries.slice(0, visibleCount),
+      [filteredEntries, visibleCount]
+    );
+    const remainingEntriesCount = Math.max(0, filteredEntries.length - visibleEntries.length);
+
     const groupedByDay = useMemo(() => {
       const map = new Map<string, MoodEntry[]>();
-      filteredEntries.forEach((entry) => {
+      visibleEntries.forEach((entry) => {
         const list = map.get(entry.dateKey) ?? [];
         list.push(entry);
         map.set(entry.dateKey, list);
@@ -822,7 +827,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         runningRowIdx += dayEntries.length;
         return { dateKey, label, entries: dayEntries, startRowIdx };
       });
-    }, [filteredEntries]);
+    }, [visibleEntries]);
 
     const toggleExpandNote = useCallback((id: string) => {
       setExpandedNoteIds((prev) => {
@@ -1106,114 +1111,126 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         ) : (
           <div key={`log-wave-${waveRunId}`} className="space-y-3">
             {groupedByDay.map((group) => {
-              const groupDelay = Math.min(group.startRowIdx, 10) * WAVE_ROW_STEP_SEC;
-              const groupSpring = getM3Spring('defaultSpatial', {
-                reduceMotion: effectiveReduceMotion,
-                calmMode,
-                delay: groupDelay,
-              });
               const isGroupAboveFold = group.startRowIdx < MAX_INITIAL_WAVE_ROWS;
+              const shouldAnimateGroup = isGroupAboveFold && !effectiveReduceMotion;
+              const groupDelay = shouldAnimateGroup
+                ? Math.min(group.startRowIdx, 10) * WAVE_ROW_STEP_SEC
+                : 0;
+              const groupSpring = shouldAnimateGroup
+                ? getM3Spring('defaultSpatial', {
+                    reduceMotion: false,
+                    calmMode,
+                    delay: groupDelay,
+                  })
+                : undefined;
+
+              const groupBody = (
+                <>
+                  <div className="mb-1.5 flex items-baseline justify-between px-1">
+                    <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-primary)] sm:text-sm">
+                      {group.label}
+                    </h2>
+                    <span className="text-[11px] font-normal text-[var(--ink-muted)] tabular-nums sm:text-xs">
+                      {group.entries.length}{' '}
+                      {group.entries.length === 1 ? 'entry' : 'entries'}
+                    </span>
+                  </div>
+
+                  <div className="wb-surface divide-y divide-[var(--border-hairline)] rounded-2xl">
+                    {group.entries.map((entry, entryIdx) => {
+                      const rowOrderIdx = group.startRowIdx + entryIdx;
+                      const isRowSpotlight = spotlight?.entryId === entry.id;
+                      const rowRadiusClass =
+                        group.entries.length === 1
+                          ? 'rounded-2xl'
+                          : entryIdx === 0
+                            ? 'rounded-t-2xl'
+                            : entryIdx === group.entries.length - 1
+                              ? 'rounded-b-2xl'
+                              : '';
+                      const spotlightRadiusClass =
+                        group.entries.length === 1
+                          ? 'rounded-2xl'
+                          : entryIdx === 0
+                            ? 'rounded-t-2xl rounded-b-xl'
+                            : entryIdx === group.entries.length - 1
+                              ? 'rounded-t-xl rounded-b-2xl'
+                              : 'rounded-xl';
+
+                      return (
+                        <MoodLogRow
+                          key={entry.id}
+                          entry={entry}
+                          rowOrderIdx={rowOrderIdx}
+                          waveRunId={waveRunId}
+                          rowRadiusClass={rowRadiusClass}
+                          showQuadrantLabel={
+                            activeBucket === 'all' ||
+                            Boolean(entry.isBlended) ||
+                            settings.patternAssist
+                          }
+                          isNoteExpanded={expandedNoteIds.has(entry.id)}
+                          isPendingDelete={pendingDeleteIds.has(entry.id)}
+                          isSpotlightActive={isRowSpotlight}
+                          spotlightFontPhase={isRowSpotlight ? spotlight.fontPhase : 'idle'}
+                          spotlightFontBreathing={
+                            isRowSpotlight ? spotlight.fontBreathing : false
+                          }
+                          spotlightRadiusClass={spotlightRadiusClass}
+                          onSpotlightFontEnd={handleSpotlightFontEnd}
+                          reduceMotion={effectiveReduceMotion}
+                          calmMode={calmMode}
+                          readingComfort={settings.readingComfort}
+                          plainLanguage={settings.plainLanguage}
+                          onToggleExpandNote={toggleExpandNote}
+                          onStartPendingDelete={handleStartPendingDelete}
+                          onUndoPendingDelete={handleUndoPendingDelete}
+                        />
+                      );
+                    })}
+                  </div>
+                </>
+              );
 
               return (
                 <section
                   key={group.dateKey}
                   data-edge-recede=""
                   aria-label={`Logs for ${group.label}`}
+                  className={!isGroupAboveFold ? 'wb-log-day-group' : undefined}
                 >
-                  <motion.div
-                    initial={
-                      effectiveReduceMotion
-                        ? false
-                        : {
-                            opacity: 0,
-                            y: calmMode ? 8 : 14,
-                            scale: calmMode ? 0.992 : 0.982,
-                          }
-                    }
-                    animate={
-                      isGroupAboveFold || effectiveReduceMotion
-                        ? { opacity: 1, y: 0, scale: 1 }
-                        : undefined
-                    }
-                    whileInView={
-                      !isGroupAboveFold && !effectiveReduceMotion
-                        ? { opacity: 1, y: 0, scale: 1 }
-                        : undefined
-                    }
-                    viewport={
-                      !isGroupAboveFold && !effectiveReduceMotion
-                        ? { once: true, amount: 0.08 }
-                        : undefined
-                    }
-                    transition={groupSpring}
-                  >
-                    <div className="mb-1.5 flex items-baseline justify-between px-1">
-                      <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-primary)] sm:text-sm">
-                        {group.label}
-                      </h2>
-                      <span className="text-[11px] font-normal text-[var(--ink-muted)] tabular-nums sm:text-xs">
-                        {group.entries.length}{' '}
-                        {group.entries.length === 1 ? 'entry' : 'entries'}
-                      </span>
-                    </div>
-
-                    <div className="wb-surface divide-y divide-[var(--border-hairline)] rounded-2xl">
-                      {group.entries.map((entry, entryIdx) => {
-                        const rowOrderIdx = group.startRowIdx + entryIdx;
-                        const isRowSpotlight = spotlight?.entryId === entry.id;
-                        const rowRadiusClass =
-                          group.entries.length === 1
-                            ? 'rounded-2xl'
-                            : entryIdx === 0
-                              ? 'rounded-t-2xl'
-                              : entryIdx === group.entries.length - 1
-                                ? 'rounded-b-2xl'
-                                : '';
-                        const spotlightRadiusClass =
-                          group.entries.length === 1
-                            ? 'rounded-2xl'
-                            : entryIdx === 0
-                              ? 'rounded-t-2xl rounded-b-xl'
-                              : entryIdx === group.entries.length - 1
-                                ? 'rounded-t-xl rounded-b-2xl'
-                                : 'rounded-xl';
-
-                        return (
-                          <MoodLogRow
-                            key={entry.id}
-                            entry={entry}
-                            rowOrderIdx={rowOrderIdx}
-                            waveRunId={waveRunId}
-                            rowRadiusClass={rowRadiusClass}
-                            showQuadrantLabel={
-                              activeBucket === 'all' ||
-                              Boolean(entry.isBlended) ||
-                              settings.patternAssist
-                            }
-                            isNoteExpanded={expandedNoteIds.has(entry.id)}
-                            isPendingDelete={pendingDeleteIds.has(entry.id)}
-                            isSpotlightActive={isRowSpotlight}
-                            spotlightFontPhase={isRowSpotlight ? spotlight.fontPhase : 'idle'}
-                            spotlightFontBreathing={
-                              isRowSpotlight ? spotlight.fontBreathing : false
-                            }
-                            spotlightRadiusClass={spotlightRadiusClass}
-                            onSpotlightFontEnd={handleSpotlightFontEnd}
-                            reduceMotion={effectiveReduceMotion}
-                            calmMode={calmMode}
-                            readingComfort={settings.readingComfort}
-                            plainLanguage={settings.plainLanguage}
-                            onToggleExpandNote={toggleExpandNote}
-                            onStartPendingDelete={handleStartPendingDelete}
-                            onUndoPendingDelete={handleUndoPendingDelete}
-                          />
-                        );
-                      })}
-                    </div>
-                  </motion.div>
+                  {shouldAnimateGroup ? (
+                    <m.div
+                      initial={{
+                        opacity: 0,
+                        y: calmMode ? 8 : 14,
+                        scale: calmMode ? 0.992 : 0.982,
+                      }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={groupSpring}
+                    >
+                      {groupBody}
+                    </m.div>
+                  ) : (
+                    <div>{groupBody}</div>
+                  )}
                 </section>
               );
             })}
+
+            {remainingEntriesCount > 0 && (
+              <div className="flex justify-center pt-2">
+                <ExpressiveButton
+                  variant="outlined"
+                  size="md"
+                  data-no-drag-scroll="true"
+                  onClick={() => setVisibleCount((c) => c + LOG_PAGE_SIZE)}
+                >
+                  Show {Math.min(LOG_PAGE_SIZE, remainingEntriesCount)} more check-ins (
+                  {remainingEntriesCount} remaining)
+                </ExpressiveButton>
+              </div>
+            )}
           </div>
         )}
       </div>

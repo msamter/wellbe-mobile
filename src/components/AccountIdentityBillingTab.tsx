@@ -32,6 +32,7 @@ import {
   saveAccountState,
 } from '../utils/accountStorage';
 import { downloadFile } from '../utils/analytics';
+import { safePrint } from '../utils/browser';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
 
@@ -148,6 +149,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   const [draftName, setDraftName] = useState(profile.displayName);
   const [draftEmail, setDraftEmail] = useState(profile.email);
   const [profileError, setProfileError] = useState('');
+  const [profileErrorField, setProfileErrorField] = useState<'name' | 'email' | null>(null);
   const [profileSavedNotice, setProfileSavedNotice] = useState('');
 
   const isProfileDirty =
@@ -161,14 +163,19 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
 
     if (cleanName.length < 2) {
       setProfileError('Display name must be at least 2 characters.');
+      setProfileErrorField('name');
+      document.getElementById('account-display-name')?.focus();
       return;
     }
     if (!isValidEmail(cleanEmail)) {
       setProfileError('Enter a valid email address (for example, name@domain.com).');
+      setProfileErrorField('email');
+      document.getElementById('account-email-input')?.focus();
       return;
     }
 
     setProfileError('');
+    setProfileErrorField(null);
     const nextName = cleanName.slice(0, 48);
     setAccount((prev) => ({
       ...prev,
@@ -193,6 +200,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   const [confirmPw, setConfirmPw] = useState('');
   const [showPwFields, setShowPwFields] = useState(false);
   const [pwError, setPwError] = useState('');
+  const [pwErrorField, setPwErrorField] = useState<'current' | 'new' | 'confirm' | null>(null);
   const [pwFeedback, setPwFeedback] = useState('');
 
   const [providerNotice, setProviderNotice] = useState<{
@@ -248,14 +256,20 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
     e.preventDefault();
     if (security.hasPassword && currentPw.trim().length < 4) {
       setPwError('Enter your current password to verify this change.');
+      setPwErrorField('current');
+      document.getElementById('pw-current')?.focus();
       return;
     }
     if (newPw.length < 8) {
       setPwError('New password must be at least 8 characters long.');
+      setPwErrorField('new');
+      document.getElementById('pw-new')?.focus();
       return;
     }
     if (newPw !== confirmPw) {
       setPwError('New password and confirmation do not match.');
+      setPwErrorField('confirm');
+      document.getElementById('pw-confirm')?.focus();
       return;
     }
     const todayStr = formatShortDate(new Date());
@@ -272,6 +286,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
     setNewPw('');
     setConfirmPw('');
     setPwError('');
+    setPwErrorField(null);
     setChangePwOpen(false);
     setPwFeedback(`Password updated on ${todayStr}.`);
     emitStatus(
@@ -302,12 +317,21 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
       return;
     }
     const targetPlan = PLAN_OPTIONS.find((p) => p.id === selectedPlanDraft) ?? PLAN_OPTIONS[0];
-    const nextDate =
-      selectedPlanDraft === 'plus_annual'
-        ? 'Nov 21, 2027'
-        : selectedPlanDraft === 'plus_monthly'
-          ? 'Dec 21, 2026'
-          : 'No upcoming renewal';
+    const computeNextRenewal = (planId: PlanTierId): string => {
+      if (planId === 'free') return 'No upcoming renewal';
+      const target = new Date();
+      if (planId === 'plus_annual') {
+        target.setFullYear(target.getFullYear() + 1);
+      } else {
+        target.setMonth(target.getMonth() + 1);
+      }
+      return target.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    };
+    const nextDate = computeNextRenewal(selectedPlanDraft);
 
     setAccount((prev) => ({
       ...prev,
@@ -395,13 +419,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
         <span
           className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
           style={{
-            backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--border-strong)',
+            backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--switch-track-off)',
           }}
         >
           <span
             className="inline-block h-4 w-4 rounded-full transition-transform duration-150"
             style={{
-              backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb)',
+              backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb-off)',
               transform: checked ? 'translateX(24px)' : 'translateX(4px)',
             }}
           />
@@ -540,9 +564,16 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   value={draftName}
                   onChange={(e) => {
                     setDraftName(e.target.value);
-                    if (profileError) setProfileError('');
+                    if (profileError) {
+                      setProfileError('');
+                      setProfileErrorField(null);
+                    }
                     if (profileSavedNotice) setProfileSavedNotice('');
                   }}
+                  aria-invalid={profileErrorField === 'name'}
+                  aria-describedby={
+                    profileErrorField === 'name' ? 'account-profile-error' : undefined
+                  }
                   maxLength={48}
                   placeholder="Your preferred name"
                   className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
@@ -564,9 +595,16 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   value={draftEmail}
                   onChange={(e) => {
                     setDraftEmail(e.target.value);
-                    if (profileError) setProfileError('');
+                    if (profileError) {
+                      setProfileError('');
+                      setProfileErrorField(null);
+                    }
                     if (profileSavedNotice) setProfileSavedNotice('');
                   }}
+                  aria-invalid={profileErrorField === 'email'}
+                  aria-describedby={
+                    profileErrorField === 'email' ? 'account-profile-error' : undefined
+                  }
                   placeholder="name@example.com"
                   className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                 />
@@ -574,7 +612,11 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
             </div>
 
             {profileError && (
-              <p role="alert" className="text-xs font-medium text-[var(--q-red-fg)]">
+              <p
+                id="account-profile-error"
+                role="alert"
+                className="text-xs font-medium text-[var(--q-red-fg)]"
+              >
                 {profileError}
               </p>
             )}
@@ -701,8 +743,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                       value={currentPw}
                       onChange={(e) => {
                         setCurrentPw(e.target.value);
-                        if (pwError) setPwError('');
+                        if (pwError) {
+                          setPwError('');
+                          setPwErrorField(null);
+                        }
                       }}
+                      aria-invalid={pwErrorField === 'current'}
+                      aria-describedby={pwErrorField === 'current' ? 'account-pw-error' : undefined}
                       className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)]"
                     />
                   </div>
@@ -721,8 +768,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                         value={newPw}
                         onChange={(e) => {
                           setNewPw(e.target.value);
-                          if (pwError) setPwError('');
+                          if (pwError) {
+                            setPwError('');
+                            setPwErrorField(null);
+                          }
                         }}
+                        aria-invalid={pwErrorField === 'new'}
+                        aria-describedby={pwErrorField === 'new' ? 'account-pw-error' : undefined}
                         className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)]"
                       />
                     </div>
@@ -740,8 +792,15 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                         value={confirmPw}
                         onChange={(e) => {
                           setConfirmPw(e.target.value);
-                          if (pwError) setPwError('');
+                          if (pwError) {
+                            setPwError('');
+                            setPwErrorField(null);
+                          }
                         }}
+                        aria-invalid={pwErrorField === 'confirm'}
+                        aria-describedby={
+                          pwErrorField === 'confirm' ? 'account-pw-error' : undefined
+                        }
                         className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)]"
                       />
                     </div>
@@ -779,7 +838,11 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 </div>
 
                 {pwError && (
-                  <p role="alert" className="text-xs font-medium text-[var(--q-red-fg)]">
+                  <p
+                    id="account-pw-error"
+                    role="alert"
+                    className="text-xs font-medium text-[var(--q-red-fg)]"
+                  >
                     {pwError}
                   </p>
                 )}
@@ -794,6 +857,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                       setNewPw('');
                       setConfirmPw('');
                       setPwError('');
+                      setPwErrorField(null);
                     }}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 text-xs font-semibold text-[var(--ink-secondary)]"
                   >
@@ -1421,7 +1485,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 <button
                   type="button"
                   data-no-drag-scroll="true"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (!safePrint()) {
+                      emitStatus(
+                        'Printing is blocked in this preview. Download .txt or .html receipt instead.'
+                      );
+                    }
+                  }}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                 >
                   <Printer className="h-3.5 w-3.5" />

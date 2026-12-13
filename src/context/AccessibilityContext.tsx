@@ -8,6 +8,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import {
+  safeAddMediaListener,
+  safeMatchMedia,
+  safeMediaMatches,
+} from '../utils/browser';
 
 export const A11Y_STORAGE_KEY = 'wellbe_a11y_v1';
 const LEGACY_SETTINGS_KEY = 'wellbe_v1_settings';
@@ -40,7 +45,6 @@ export interface AccessibilityContextValue extends AccessibilityPreferences {
   preferences: AccessibilityPreferences;
   activePreset: AccessibilityPresetId | null;
   canRestorePrevious: boolean;
-  announcement: string;
   togglePreference: (key: AccessibilityKey) => void;
   setPreference: (key: AccessibilityKey, value: boolean, customAnnouncement?: string) => void;
   updatePreferences: (patch: Partial<AccessibilityPreferences>, announcementText?: string) => void;
@@ -96,12 +100,9 @@ function getSystemMediaPreferences(): {
   prefersReducedMotion: boolean;
   prefersMoreContrast: boolean;
 } {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return { prefersReducedMotion: false, prefersMoreContrast: false };
-  }
   return {
-    prefersReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    prefersMoreContrast: window.matchMedia('(prefers-contrast: more)').matches,
+    prefersReducedMotion: safeMediaMatches('(prefers-reduced-motion: reduce)'),
+    prefersMoreContrast: safeMediaMatches('(prefers-contrast: more)'),
   };
 }
 
@@ -293,9 +294,13 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     reduceMotion: boolean;
     highContrast: boolean;
   }>(() => initialRef.current!.userOverrides);
+  const userOverridesRef = useRef(userOverrides);
+  userOverridesRef.current = userOverrides;
 
-  const [previousBeforePreset, setPreviousBeforePreset] =
-    useState<AccessibilityPreferences | null>(null);
+  const [previousBeforePreset, setPreviousBeforePreset] = useState<{
+    prefs: AccessibilityPreferences;
+    userOverrides: { reduceMotion: boolean; highContrast: boolean };
+  } | null>(null);
   const [activePreset, setActivePreset] = useState<AccessibilityPresetId | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const announceSeqRef = useRef(0);
@@ -327,9 +332,8 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Stay synced with OS prefers-reduced-motion & prefers-contrast unless user saved an explicit override
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const contrastMq = window.matchMedia('(prefers-contrast: more)');
+    const motionMq = safeMatchMedia('(prefers-reduced-motion: reduce)');
+    const contrastMq = safeMatchMedia('(prefers-contrast: more)');
 
     const onMotionChange = (e: MediaQueryListEvent) => {
       if (!userOverrides.reduceMotion) {
@@ -342,11 +346,11 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
 
-    motionMq.addEventListener('change', onMotionChange);
-    contrastMq.addEventListener('change', onContrastChange);
+    const cleanupMotion = safeAddMediaListener(motionMq, onMotionChange);
+    const cleanupContrast = safeAddMediaListener(contrastMq, onContrastChange);
     return () => {
-      motionMq.removeEventListener('change', onMotionChange);
-      contrastMq.removeEventListener('change', onContrastChange);
+      cleanupMotion();
+      cleanupContrast();
     };
   }, [userOverrides.reduceMotion, userOverrides.highContrast]);
 
@@ -404,8 +408,11 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const applyPreset = useCallback(
     (preset: AccessibilityPresetId) => {
-      // Preserve the user's pre-preset baseline cleanly outside the preferences state updater
-      const snapshot = { ...preferencesRef.current };
+      // Preserve the user's pre-preset baseline (including OS override flags) cleanly outside state updaters
+      const snapshot = {
+        prefs: { ...preferencesRef.current },
+        userOverrides: { ...userOverridesRef.current },
+      };
       setPreviousBeforePreset((existing) => existing ?? snapshot);
 
       setPreferences((current) => {
@@ -449,7 +456,8 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const restorePreviousSettings = useCallback(() => {
     if (!previousBeforePreset) return;
-    setPreferences(previousBeforePreset);
+    setPreferences(previousBeforePreset.prefs);
+    setUserOverrides(previousBeforePreset.userOverrides);
     setPreviousBeforePreset(null);
     setActivePreset(null);
     announce('Previous accessibility settings restored.');
@@ -470,7 +478,6 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       preferences,
       activePreset,
       canRestorePrevious: previousBeforePreset !== null,
-      announcement,
       togglePreference,
       setPreference,
       updatePreferences,
@@ -483,7 +490,6 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       preferences,
       activePreset,
       previousBeforePreset,
-      announcement,
       togglePreference,
       setPreference,
       updatePreferences,
@@ -496,7 +502,9 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <AccessibilityContext.Provider value={value}>
-      {children}
+      <AnnouncementContext.Provider value={announcement}>
+        {children}
+      </AnnouncementContext.Provider>
       {/* Global Screen-Reader Polite Live Region for Instant Accessibility Announcements */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -505,10 +513,16 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
+const AnnouncementContext = createContext<string>('');
+
 export function useAccessibility(): AccessibilityContextValue {
   const ctx = useContext(AccessibilityContext);
   if (!ctx) {
     throw new Error('useAccessibility must be used inside AccessibilityProvider');
   }
   return ctx;
+}
+
+export function useAccessibilityAnnouncement(): string {
+  return useContext(AnnouncementContext);
 }

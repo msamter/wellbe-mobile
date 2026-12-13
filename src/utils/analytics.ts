@@ -131,22 +131,8 @@ export function scoreToValence(score: number | null): HeatmapCellData['valenceCa
   return 'stressed';
 }
 
-export function computeActiveStreak(entries: MoodEntry[]): number {
-  if (entries.length === 0) return 0;
-  const uniqueDates = new Set(entries.map((e) => e.dateKey));
-  let streak = 0;
-  // Anchor at local noon so DST 23h/25h transitions never skip or duplicate a calendar day
-  const cursor = new Date();
-  cursor.setHours(12, 0, 0, 0);
-  if (!uniqueDates.has(toLocalDateKey(cursor))) {
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  while (uniqueDates.has(toLocalDateKey(cursor)) && streak < 3650) {
-    streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
-}
+import { computeActiveStreak } from './streak';
+export { computeActiveStreak };
 
 function pearsonR(xs: number[], ys: number[]): number | null {
   const n = Math.min(xs.length, ys.length);
@@ -677,20 +663,28 @@ export function buildTherapistSummaryText(analytics: TrendsAnalytics, entries: M
 }
 
 export function downloadFile(filename: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    // Gracefully ignore blocked downloads in restricted preview sandboxes
+  }
 }
 
 export function entriesToCsv(entries: MoodEntry[]): string {
   const header = ['ID', 'Timestamp', 'Date', 'Window', 'Emotion', 'Quadrant', 'Bucket', 'Score', 'Tags', 'Source', 'Note'];
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  // Neutralize spreadsheet formula injection (CSV/DDE injection) before quoting
+  const escape = (raw: string) => {
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
   const rows = entries.map((e) =>
     [
       e.id,

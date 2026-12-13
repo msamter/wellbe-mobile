@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { safePrefersReducedMotion } from '../utils/browser';
 
 /* ==========================================================================
    WELLBE+ Native-Feeling Mouse Click-and-Drag Swipe-to-Scroll Engine
@@ -79,10 +80,7 @@ function isReduceMotionActive(settingReduceMotion: boolean): boolean {
   if (attr === 'false') return false;
   if (html.classList.contains('reduce-motion')) return true;
   if (html.classList.contains('allow-motion')) return false;
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 function getDocumentScroller(): HTMLElement {
@@ -265,6 +263,7 @@ export function useGlobalDragToScroll({
     let cachedMaxScrollY = 0;
     let cachedCanRubberBand = false;
 
+    let downTargetEl: Element | null = null;
     let targets: ResolvedTargets = { vertical: null, horizontal: null, carousel: null };
     let activeCarousel: CarouselRegistration | null = null;
 
@@ -480,7 +479,9 @@ export function useGlobalDragToScroll({
       isDown = false;
       isDragging = false;
       lockedAxis = null;
+      downTargetEl = null;
       activeCarousel = null;
+      targets = { vertical: null, horizontal: null, carousel: null };
 
       stopMoveRaf();
       detachActiveListeners();
@@ -551,6 +552,11 @@ export function useGlobalDragToScroll({
 
       if (!isDragging) {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+
+        // Lazily resolve scrollable targets ONLY once the 7px drag threshold is crossed
+        // so normal mouse clicks pay zero getComputedStyle / layout cost.
+        targets = resolveScrollTargets(downTargetEl);
+        downTargetEl = null;
 
         // Determine dominant drag axis once threshold is exceeded
         const horizontalDominant = Math.abs(dx) > Math.abs(dy);
@@ -641,13 +647,11 @@ export function useGlobalDragToScroll({
       // Never hijack text inputs, selects, contenteditable blocks, or opted-out controls
       if (isExcludedTarget(e.target)) return;
 
-      const resolved = resolveScrollTargets(e.target instanceof Element ? e.target : null);
-      if (!resolved.vertical && !resolved.horizontal && !resolved.carousel) return;
-
       isDown = true;
       isDragging = false;
       lockedAxis = null;
-      targets = resolved;
+      downTargetEl = e.target instanceof Element ? e.target : null;
+      targets = { vertical: null, horizontal: null, carousel: null };
       startX = e.clientX;
       startY = e.clientY;
       lastClientX = e.clientX;

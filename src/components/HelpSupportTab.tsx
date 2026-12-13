@@ -18,6 +18,7 @@ import {
   FEEDBACK_EMAIL,
 } from '../data/appMeta';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { safeCopyText, safePrefersReducedMotion } from '../utils/browser';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
 
 export interface HelpSupportTabProps {
@@ -100,11 +101,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
       if (onOpenSection) onOpenSection('nami');
       else if (!isSectionExpanded('nami')) onToggleSection('nami');
     }
-    const reduced =
-      a11y.reduceMotion ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const reduced = a11y.reduceMotion || safePrefersReducedMotion();
     if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = window.setTimeout(
       () => {
@@ -123,11 +120,8 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
 
   const handleCopyReportContext = async () => {
     const text = `Feedback Contact: ${FEEDBACK_EMAIL}\n${diagnosticContext}`;
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error('Clipboard API unavailable');
-      }
-      await navigator.clipboard.writeText(text);
+    const copied = await safeCopyText(text);
+    if (copied) {
       setCopiedContext(true);
       onAnnounce('Feedback email and app diagnostics copied to clipboard.');
       onNotify?.('Report context copied', `Ready to paste into an email to ${FEEDBACK_EMAIL}`);
@@ -136,7 +130,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
         setCopiedContext(false);
         copyTimerRef.current = null;
       }, 2500);
-    } catch {
+    } else {
       onAnnounce(`Clipboard unavailable. Contact ${FEEDBACK_EMAIL}.`);
       onNotify?.('Clipboard unavailable', `Send feedback directly to ${FEEDBACK_EMAIL}`);
     }
@@ -279,6 +273,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
                     Call or text{' '}
                     <a
                       href="tel:988"
+                      data-no-drag-scroll="true"
                       className="font-mono-tabular font-bold text-[var(--brand-accent-text)] underline underline-offset-2"
                     >
                       988
@@ -301,6 +296,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
                     Call{' '}
                     <a
                       href="tel:18009506264"
+                      data-no-drag-scroll="true"
                       className="font-mono-tabular font-semibold text-[var(--brand-accent-text)] underline underline-offset-2"
                     >
                       1-800-950-6264

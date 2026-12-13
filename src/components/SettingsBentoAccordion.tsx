@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { safePrefersReducedMotion } from '../utils/browser';
 
 export type BentoPillTone = 'neutral' | 'accent' | 'positive' | 'warn';
 
@@ -65,11 +66,7 @@ export const SettingsBentoAccordion: React.FC<SettingsBentoAccordionProps> = ({
     }
 
     if (!wasOpen && isOpen && cardRef.current) {
-      const prefersReduced =
-        a11y.reduceMotion ||
-        (typeof window !== 'undefined' &&
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const prefersReduced = a11y.reduceMotion || safePrefersReducedMotion();
       const behavior: ScrollBehavior = prefersReduced ? 'auto' : 'smooth';
       const timer = window.setTimeout(
         () => {
