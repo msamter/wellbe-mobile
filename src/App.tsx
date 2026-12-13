@@ -97,6 +97,7 @@ const SettingsModal = lazy(() =>
 import { cancelActiveDragScroll, useGlobalDragToScroll } from './hooks/useDragToScroll';
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { useViewportEdgeRecession } from './hooks/useViewportEdgeRecession';
+import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 import { useAccessibility } from './context/AccessibilityContext';
 import {
   DEFAULT_WEARABLES_STATE,
@@ -374,69 +375,16 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
     onBrandClick,
     onToggleSettings,
   }) => {
-    const [scrollVisible, setScrollVisible] = useState(true);
-
-    // Always reveal top navbar on tab switch, Coach single-viewport screen, or open overlay
-    useEffect(() => {
-      setScrollVisible(true);
-    }, [activeTab, isTopOverlayMounted, isAnyOverlayOpen]);
-
-    // M3 Expressive Scroll-Aware Hide/Show matching ExpandingCapsuleDock:
-    // smoothly springs up out of view on scroll down, bounces back as soon as you scroll up
-    useEffect(() => {
-      if (typeof window === 'undefined') return;
-      if (activeTab === 'coach' || isTopOverlayMounted || isAnyOverlayOpen) {
-        setScrollVisible(true);
-        return;
-      }
-
-      let prevY = Math.max(0, window.scrollY);
-      let anchorY = prevY;
-      let lastDir = 0;
-      let ticking = false;
-
-      const onScroll = () => {
-        if (ticking) return;
-        ticking = true;
-        window.requestAnimationFrame(() => {
-          ticking = false;
-          const currentY = Math.max(0, window.scrollY);
-          const step = currentY - prevY;
-
-          if (currentY <= 24) {
-            setScrollVisible(true);
-            anchorY = currentY;
-            lastDir = 0;
-          } else if (step !== 0) {
-            const dir = step > 0 ? 1 : -1;
-            if (dir !== lastDir) {
-              anchorY = prevY;
-              lastDir = dir;
-            }
-            const travel = currentY - anchorY;
-            if (travel > 6 && currentY > 24) {
-              setScrollVisible(false);
-              anchorY = currentY;
-            } else if (travel < -4) {
-              setScrollVisible(true);
-              anchorY = currentY;
-            }
-          }
-          prevY = currentY;
-        });
-      };
-
-      window.addEventListener('scroll', onScroll, { passive: true });
-      return () => window.removeEventListener('scroll', onScroll);
-    }, [activeTab, isTopOverlayMounted, isAnyOverlayOpen]);
+    const forceVisible = activeTab === 'coach' || isTopOverlayMounted || isAnyOverlayOpen;
+    const { isVisible, reveal } = useScrollChromeVisibility({
+      activeTab,
+      forceVisible,
+    });
 
     const topBarSpring = getM3Spring('defaultSpatial', {
       reduceMotion,
       calmMode,
     });
-
-    const isVisible =
-      scrollVisible || isTopOverlayMounted || isAnyOverlayOpen || activeTab === 'coach';
 
     return (
       <>
@@ -455,7 +403,7 @@ const TopUtilityBar: React.FC<TopUtilityBarProps> = React.memo(
           data-overlay-open={isTopOverlayMounted ? 'true' : 'false'}
           data-visible={isVisible ? 'true' : 'false'}
           data-no-drag-scroll="true"
-          onFocus={() => setScrollVisible(true)}
+          onFocus={reveal}
           initial={false}
           animate={{
             y: isVisible ? '0%' : '-115%',
