@@ -18,6 +18,7 @@ import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { ExpressiveButton, ExpressiveChip } from './ExpressiveControls';
 
 interface RoutinesTabProps {
+  isActive?: boolean;
   routines: ScheduledRoutine[];
   entries?: MoodEntry[];
   latestEntry: MoodEntry | null;
@@ -54,6 +55,7 @@ function resolveContextualMode(entry: MoodEntry | null): ContextualMode {
 
 export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
   ({
+    isActive = true,
     routines,
     entries = [],
     latestEntry,
@@ -74,6 +76,12 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       () => new Map(RESET_PROTOCOLS.map((p) => [p.id, p])),
       []
     );
+
+    const activeEntriesRef = useRef<MoodEntry[]>(entries);
+    if (isActive) {
+      activeEntriesRef.current = entries;
+    }
+    const effectiveEntries = isActive ? entries : activeEntriesRef.current;
 
     const contextualMode = resolveContextualMode(latestEntry);
     const activeQuadrantStyle = latestEntry ? getQuadrantStyle(latestEntry.quadrant) : null;
@@ -101,14 +109,14 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       const todayKey = toLocalDateKey(new Date());
       let total = 0;
       let today = 0;
-      entries.forEach((entry) => {
+      effectiveEntries.forEach((entry) => {
         if (entry.emotionId === 'grateful' || entry.secondaryEmotionId === 'grateful') {
           total += 1;
           if (entry.dateKey === todayKey) today += 1;
         }
       });
       return { total, today };
-    }, [entries]);
+    }, [effectiveEntries]);
 
     // Inline Gratitude Capture state directly inside Routines
     const [gratitudeDraft, setGratitudeDraft] = useState('');

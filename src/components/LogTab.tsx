@@ -643,9 +643,16 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       };
     }, [menuOpen, isActive]);
 
+    const activeEntriesRef = useRef<MoodEntry[]>(entries);
+    if (isActive) {
+      activeEntriesRef.current = entries;
+    }
+    const effectiveEntries = isActive ? entries : activeEntriesRef.current;
+
     // Prune stale expanded note & pending delete IDs whenever entries are externally removed or cleared
     useEffect(() => {
-      const validIds = new Set(entries.map((entry) => entry.id));
+      if (!isActive) return;
+      const validIds = new Set(effectiveEntries.map((entry) => entry.id));
 
       setExpandedNoteIds((prev) => {
         if (prev.size === 0) return prev;
@@ -681,23 +688,23 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         });
         return changed ? next : prev;
       });
-    }, [entries]);
+    }, [isActive, effectiveEntries]);
 
     const bucketCounts = useMemo(() => {
-      const counts: Record<string, number> = { all: entries.length };
+      const counts: Record<string, number> = { all: effectiveEntries.length };
       MOOD_BUCKETS.forEach((b) => {
         counts[b.id] = 0;
       });
-      entries.forEach((e) => {
+      effectiveEntries.forEach((e) => {
         if (e.bucket in counts) counts[e.bucket] += 1;
       });
       return counts;
-    }, [entries]);
+    }, [effectiveEntries]);
 
     const filteredEntries = useMemo(() => {
-      if (activeBucket === 'all') return entries;
-      return entries.filter((e) => e.bucket === activeBucket);
-    }, [entries, activeBucket]);
+      if (activeBucket === 'all') return effectiveEntries;
+      return effectiveEntries.filter((e) => e.bucket === activeBucket);
+    }, [effectiveEntries, activeBucket]);
 
     // Trigger emotion-colored outline glow + sequential Quick Check-In quadrant font animation
     // strictly the first time the user visits Mood Log and sees their most recently logged emotion.

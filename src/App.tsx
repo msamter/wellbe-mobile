@@ -2,6 +2,7 @@ import React, {
   Suspense,
   forwardRef,
   lazy,
+  startTransition,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -833,8 +834,10 @@ export default function App() {
     setHandoffNoteOpen(false);
     cancelActiveDragScroll();
     toastHostRef.current?.dismiss(true);
-    setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
-    setActiveTab(nextTab);
+    startTransition(() => {
+      setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+      setActiveTab(nextTab);
+    });
   }, []);
 
   const handlePrefetchTab = useCallback((tab: AppTab) => {
@@ -1566,8 +1569,9 @@ export default function App() {
               <ErrorBoundary variant="panel" sectionLabel="Routines" resetKey={activeTab}>
                 <Suspense fallback={<ExpressiveTabSkeleton variant="routines" />}>
                   <RoutinesTab
+                    isActive={activeTab === 'routines'}
                     routines={routines}
-                    entries={entries}
+                    entries={deferredEntries}
                     latestEntry={latestEntry}
                     resetDurationMin={resetDurationMin}
                     hasCustomResetDuration={hasCustomResetDuration}
@@ -1601,7 +1605,7 @@ export default function App() {
                 <Suspense fallback={<ExpressiveTabSkeleton variant="log" />}>
                   <LogTab
                     isActive={activeTab === 'log'}
-                    entries={entries}
+                    entries={deferredEntries}
                     settings={effectiveSettings}
                     onDeleteEntry={handleDeleteEntry}
                     onClearAll={handleClearAllEntries}
