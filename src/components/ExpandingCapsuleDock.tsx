@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { LayoutGroup, motion } from 'motion/react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { m, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
   Layers,
@@ -77,6 +77,8 @@ interface ExpandingCapsuleDockProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   onQuickCheckIn: () => void;
+  onPrefetchTab?: (tab: AppTab) => void;
+  onPrefetchQuickCheckIn?: () => void;
   locked: boolean;
   plainLanguage: boolean;
   quickCheckInOpen: boolean;
@@ -89,6 +91,8 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
     activeTab,
     onSelectTab,
     onQuickCheckIn,
+    onPrefetchTab,
+    onPrefetchQuickCheckIn,
     locked,
     plainLanguage,
     quickCheckInOpen,
@@ -97,31 +101,103 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
   }) => {
     const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const tabsRowRef = useRef<HTMLDivElement>(null);
-    const [layoutEpoch, setLayoutEpoch] = useState(0);
+    const lastScrollYRef = useRef(0);
+    const [pillRect, setPillRect] = useState<{ x: number; width: number } | null>(null);
+    const [scrollVisible, setScrollVisible] = useState(true);
 
-    const forceVisible = activeTab === 'coach' || quickCheckInOpen || locked;
-    const { isVisible, reveal } = useScrollChromeVisibility({
-      activeTab,
-      forceVisible,
-    });
+    const activeIdx = CAPSULE_NAV_TABS.findIndex((t) => t.id === activeTab);
 
-    // Keep the shared layoutId spring indicator pixel-aligned on viewport resize, orientation change, or font-scale shifts
+    const measureActivePill = useCallback(() => {
+      const idx = CAPSULE_NAV_TABS.findIndex((t) => t.id === activeTab);
+      const activeEl = idx >= 0 ? tabRefs.current[idx] : null;
+      if (!activeEl) return;
+      const nextX = activeEl.offsetLeft;
+      const nextWidth = activeEl.offsetWidth;
+      if (nextWidth <= 0) return;
+      setPillRect((prev) =>
+        prev && prev.x === nextX && prev.width === nextWidth
+          ? prev
+          : { x: nextX, width: nextWidth }
+      );
+    }, [activeTab]);
+
+    // Synchronously measure active pill geometry before paint on tab or label changes
+    useLayoutEffect(() => {
+      measureActivePill();
+    }, [measureActivePill, plainLanguage]);
+
+    // Keep sliding pill pixel-aligned on viewport resize, orientation change, or font-scale shifts
     useEffect(() => {
       const el = tabsRowRef.current;
       if (!el || typeof ResizeObserver === 'undefined') return;
-      let lastWidth = Math.round(el.getBoundingClientRect().width);
-      const ro = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        const nextWidth = Math.round(entry.contentRect.width);
-        if (nextWidth > 0 && nextWidth !== lastWidth) {
-          lastWidth = nextWidth;
-          setLayoutEpoch((n) => n + 1);
-        }
+      const ro = new ResizeObserver(() => {
+        measureActivePill();
       });
       ro.observe(el);
-      return () => ro.disconnect();
-    }, []);
+      let cancelled = false;
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        void document.fonts.ready.then(() => {
+          if (!cancelled) measureActivePill();
+        });
+      }
+      return () => {
+        cancelled = true;
+        ro.disconnect();
+      };
+    }, [measureActivePill]);
+
+    // Always reveal toolbar on tab switch, Coach single-viewport screen, or open quick sheet
+    useEffect(() => {
+      setScrollVisible(true);
+      lastScrollYRef.current = typeof window !== 'undefined' ? window.scrollY : 0;
+    }, [activeTab, quickCheckInOpen, locked]);
+
+    // M3 Expressive Scroll-Aware Hide/Show: smoothly springs down past 24px on scroll down, bounces back on scroll up
+    useEffect(() => {
+      if (typeof window === 'undefined') return;
+      if (activeTab === 'coach' || quickCheckInOpen || locked) {
+        setScrollVisible(true);
+        return;
+      }
+
+      lastScrollYRef.current = window.scrollY;
+      let rafId: number | null = null;
+      let lastVisible = true;
+
+      const updateVisible = (next: boolean) => {
+        if (next === lastVisible) return;
+        lastVisible = next;
+        setScrollVisible(next);
+      };
+
+      const onScroll = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          const currentY = Math.max(0, window.scrollY);
+          const prevY = lastScrollYRef.current;
+          const delta = currentY - prevY;
+
+          if (currentY <= 24) {
+            updateVisible(true);
+          } else if (delta > 6 && currentY > 24) {
+            updateVisible(false);
+          } else if (delta < -4) {
+            updateVisible(true);
+          }
+          lastScrollYRef.current = currentY;
+        });
+      };
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        window.removeEventListener('scroll', onScroll);
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
+    }, [activeTab, quickCheckInOpen, locked]);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
       if (locked) return;
@@ -139,24 +215,28 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       tabRefs.current[nextIdx]?.focus();
     };
 
+    const osReduced = useReducedMotion();
+    const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
+
     const fastSpring = getM3Spring('fastSpatial', {
-      reduceMotion,
+      reduceMotion: effectiveReduceMotion,
       calmMode,
     });
     const dockSpring = getM3Spring('defaultSpatial', {
-      reduceMotion,
+      reduceMotion: effectiveReduceMotion,
       calmMode,
     });
 
     return (
-      <motion.nav
+      <m.nav
         aria-label="Primary navigation"
         aria-hidden={locked || undefined}
+        inert={locked}
         data-locked={locked ? 'true' : 'false'}
         data-visible={isVisible ? 'true' : 'false'}
         data-no-drag-scroll="true"
-        onFocus={reveal}
-        initial={reduceMotion ? false : { y: 80, opacity: 0 }}
+        onFocus={() => setScrollVisible(true)}
+        initial={effectiveReduceMotion ? false : { y: 80, opacity: 0 }}
         animate={{
           y: isVisible ? 0 : 104,
           opacity: isVisible ? (locked ? 0.45 : 1) : 0,
@@ -169,79 +249,89 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       >
         {/* Main M3 Expressive Floating Pill Toolbar */}
         <div className="wb-capsule-dock">
-          <LayoutGroup id="wb-capsule-dock-tabs">
-            <div
-              ref={tabsRowRef}
-              className="wb-capsule-tabs"
-              role="tablist"
-              aria-label="App sections"
-            >
-              {CAPSULE_NAV_TABS.map((tab, idx) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                const accessibleName = plainLanguage ? tab.plainDescription : tab.label;
+          <div
+            ref={tabsRowRef}
+            className="wb-capsule-tabs"
+            role="tablist"
+            aria-label="App sections"
+          >
+            {pillRect && activeIdx >= 0 && (
+              <m.span
+                aria-hidden="true"
+                className="wb-capsule-active-pill"
+                initial={false}
+                animate={{
+                  x: pillRect.x,
+                  width: pillRect.width,
+                }}
+                transition={fastSpring}
+                style={{ borderRadius: 18 }}
+              />
+            )}
+            {CAPSULE_NAV_TABS.map((tab, idx) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              const accessibleName = plainLanguage ? tab.plainDescription : tab.label;
 
-                return (
-                  <motion.button
-                    key={tab.id}
-                    id={`capsule-tab-${tab.id}`}
-                    ref={(el) => {
-                      tabRefs.current[idx] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-controls={`tabpanel-${tab.id}`}
-                    aria-current={isActive ? 'page' : undefined}
-                    aria-label={isActive ? undefined : accessibleName}
-                    title={isActive ? undefined : accessibleName}
-                    tabIndex={locked ? -1 : isActive ? 0 : -1}
-                    aria-disabled={locked || undefined}
-                    data-active={isActive ? 'true' : 'false'}
-                    onClick={() => {
-                      if (locked) return;
-                      onSelectTab(tab.id);
-                    }}
-                    onKeyDown={(e) => handleKeyDown(e, idx)}
-                    whileTap={reduceMotion || locked ? undefined : { scale: 0.92 }}
-                    animate={{
-                      // Signature M3 Expressive morph: Pill (999px) when idle -> Squircle (18px) when active
-                      borderRadius: isActive ? 18 : 999,
-                    }}
-                    transition={fastSpring}
-                    className="wb-capsule-tab"
+              return (
+                <m.button
+                  key={tab.id}
+                  id={`capsule-tab-${tab.id}`}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`tabpanel-${tab.id}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-label={isActive ? undefined : accessibleName}
+                  title={isActive ? undefined : accessibleName}
+                  tabIndex={locked ? -1 : isActive ? 0 : -1}
+                  aria-disabled={locked || undefined}
+                  data-active={isActive ? 'true' : 'false'}
+                  onClick={() => {
+                    if (locked) return;
+                    onSelectTab(tab.id);
+                  }}
+                  onPointerEnter={() => {
+                    if (!locked && !isActive) onPrefetchTab?.(tab.id);
+                  }}
+                  onFocus={() => {
+                    if (!locked && !isActive) onPrefetchTab?.(tab.id);
+                  }}
+                  onTouchStart={() => {
+                    if (!locked && !isActive) onPrefetchTab?.(tab.id);
+                  }}
+                  onKeyDown={(e) => handleKeyDown(e, idx)}
+                  whileTap={effectiveReduceMotion || locked ? undefined : { scale: 0.92 }}
+                  animate={{
+                    // Signature M3 Expressive morph: Pill (999px) when idle -> Squircle (18px) when active
+                    borderRadius: isActive ? 18 : 999,
+                  }}
+                  transition={fastSpring}
+                  className="wb-capsule-tab"
+                >
+                  <Icon className="wb-capsule-tab-icon" aria-hidden={true} />
+                  <span
+                    className="wb-capsule-label-wrap"
+                    aria-hidden={!isActive}
                   >
-                    {isActive && (
-                      <motion.span
-                        layoutId="wb-capsule-active-pill"
-                        layoutDependency={`${activeTab}-${layoutEpoch}`}
-                        aria-hidden="true"
-                        className="wb-capsule-active-pill"
-                        style={{ borderRadius: 18 }}
-                        transition={fastSpring}
-                      />
-                    )}
-                    <Icon className="wb-capsule-tab-icon" aria-hidden={true} />
-                    <span
-                      className="wb-capsule-label-wrap"
-                      aria-hidden={!isActive}
-                    >
-                      <span className="wb-capsule-label">{tab.label}</span>
+                    <span className="wb-capsule-label">{tab.label}</span>
+                  </span>
+                  {!isActive && (
+                    <span className="wb-capsule-tooltip" aria-hidden="true">
+                      {tab.label}
                     </span>
-                    {!isActive && (
-                      <span className="wb-capsule-tooltip" aria-hidden="true">
-                        {tab.label}
-                      </span>
-                    )}
-                  </motion.button>
-                );
-              })}
-            </div>
-          </LayoutGroup>
+                  )}
+                </m.button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Adjacent Detached Expressive Action Button (Quick Check-In FAB) */}
-        <motion.button
+        <m.button
           type="button"
           aria-disabled={locked || undefined}
           tabIndex={locked ? -1 : 0}
@@ -250,9 +340,18 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
             if (locked) return;
             onQuickCheckIn();
           }}
-          whileHover={reduceMotion || locked ? undefined : { scale: 1.04 }}
+          onPointerEnter={() => {
+            if (!locked) onPrefetchQuickCheckIn?.();
+          }}
+          onFocus={() => {
+            if (!locked) onPrefetchQuickCheckIn?.();
+          }}
+          onTouchStart={() => {
+            if (!locked) onPrefetchQuickCheckIn?.();
+          }}
+          whileHover={effectiveReduceMotion || locked ? undefined : { scale: 1.04 }}
           whileTap={
-            reduceMotion || locked
+            effectiveReduceMotion || locked
               ? undefined
               : { scale: 0.9, borderRadius: m3Shapes.squircle }
           }
@@ -271,16 +370,16 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
           title="Quick Check-In"
           className="wb-capsule-plus-btn"
         >
-          <motion.span
+          <m.span
             aria-hidden="true"
             animate={{ rotate: quickCheckInOpen ? 45 : 0 }}
             transition={fastSpring}
             className="relative z-10 grid place-items-center"
           >
             <Plus className="h-6 w-6 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-          </motion.span>
-        </motion.button>
-      </motion.nav>
+          </m.span>
+        </m.button>
+      </m.nav>
     );
   }
 );

@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
@@ -16,13 +24,47 @@ import { AppSettings, AppTab, DailyBiometrics } from '../types/wellbe';
 import { AffectiveGlyph } from './AffectiveGlyphs';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cancelActiveDragScroll, useDragToScroll } from '../hooks/useDragToScroll';
-import { AccessibilityKey, useAccessibility } from '../context/AccessibilityContext';
-import { AccountIdentityBillingTab } from './AccountIdentityBillingTab';
-import { WearablesTab } from './WearablesTab';
-import { HelpSupportTab } from './HelpSupportTab';
-import { HelpLegalAboutTab } from './HelpLegalAboutTab';
+import {
+  AccessibilityKey,
+  useAccessibility,
+  useAccessibilityAnnouncement,
+} from '../context/AccessibilityContext';
+import { ErrorBoundary } from './ErrorBoundary';
+import { safePrefersReducedMotion } from '../utils/browser';
 import { WearableSettingsState } from '../utils/wearablesStorage';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
+
+const AccountIdentityBillingTab = lazy(() =>
+  import('./AccountIdentityBillingTab').then((m) => ({
+    default: m.AccountIdentityBillingTab,
+  }))
+);
+const WearablesTab = lazy(() =>
+  import('./WearablesTab').then((m) => ({
+    default: m.WearablesTab,
+  }))
+);
+const HelpSupportTab = lazy(() =>
+  import('./HelpSupportTab').then((m) => ({
+    default: m.HelpSupportTab,
+  }))
+);
+const HelpLegalAboutTab = lazy(() =>
+  import('./HelpLegalAboutTab').then((m) => ({
+    default: m.HelpLegalAboutTab,
+  }))
+);
+
+const SettingsSubTabSkeleton: React.FC = () => (
+  <div className="space-y-4 py-1" aria-busy="true" aria-label="Loading settings panel">
+    <div className="space-y-1.5 border-b border-[var(--border-hairline)] pb-3.5">
+      <div className="h-4 w-40 rounded-md bg-[var(--surface-subtle)]" />
+      <div className="h-3 w-64 max-w-full rounded-md bg-[var(--surface-subtle)] opacity-75" />
+    </div>
+    <div className="h-28 w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] opacity-80" />
+    <div className="h-24 w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] opacity-65" />
+  </div>
+);
 
 export type SettingsTabId = 'account' | 'wearables' | 'accessibility' | 'support' | 'about';
 
@@ -43,6 +85,20 @@ export const SettingsTabHeader: React.FC<SettingsTabHeaderProps> = ({
     <p className="wb-prose mt-0.5 text-xs text-[var(--ink-muted)]">{subtitle}</p>
   </div>
 );
+
+const AccessibilityAnnouncementBanner: React.FC = React.memo(() => {
+  const announcement = useAccessibilityAnnouncement();
+  if (!announcement) return null;
+  return (
+    <p
+      aria-hidden="true"
+      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
+    >
+      {announcement}
+    </p>
+  );
+});
+AccessibilityAnnouncementBanner.displayName = 'AccessibilityAnnouncementBanner';
 
 const SETTINGS_DOCK_ITEMS: Array<{
   id: SettingsTabId;
@@ -88,10 +144,7 @@ function isSettingsReduceMotion(pref: boolean): boolean {
   const attr = document.documentElement.getAttribute('data-reduce-motion');
   if (attr === 'true') return true;
   if (attr === 'false') return false;
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  return safePrefersReducedMotion();
 }
 
 function getCurrentTranslateY(el: HTMLElement | null): number {
@@ -715,13 +768,13 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
           <span
             className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
             style={{
-              backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--border-strong)',
+              backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--switch-track-off)',
             }}
           >
             <span
               className="inline-block h-4 w-4 rounded-full transition-transform duration-150"
               style={{
-                backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb)',
+                backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb-off)',
                 transform: checked ? 'translateX(24px)' : 'translateX(4px)',
               }}
             />
@@ -876,35 +929,43 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                 TAB 1: ACCOUNT, IDENTITY & BILLING
                 ================================================================ */}
             {activeTab === 'account' && (
-              <AccountIdentityBillingTab
-                openSubAccordionId={openSubAccordionId}
-                onToggleSubAccordion={toggleSubAccordion}
-                onAnnounce={setLiveStatus}
-                onNotify={onNotify}
-                onSubTabChange={handleAccountSubTabChange}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="Account settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <AccountIdentityBillingTab
+                    openSubAccordionId={openSubAccordionId}
+                    onToggleSubAccordion={toggleSubAccordion}
+                    onAnnounce={setLiveStatus}
+                    onNotify={onNotify}
+                    onSubTabChange={handleAccountSubTabChange}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* ================================================================
                 TAB 2: WEARABLES (Telemetry + Streamlined Single-Open Sections)
                 ================================================================ */}
             {activeTab === 'wearables' && (
-              <WearablesTab
-                openSectionId={openSubAccordionId}
-                onToggleSection={toggleSubAccordion}
-                onOpenSection={openSubAccordion}
-                settings={settings}
-                todayBio={todayBio}
-                wearables={wearables}
-                onUpdateWearables={onUpdateWearables}
-                onUpdateSettings={onUpdateSettings}
-                onSyncWatch={onSyncWatch}
-                onSimulateWatchCheckIn={onSimulateWatchCheckIn}
-                onSimulateStressSpike={onSimulateStressSpike}
-                onOpenPhoneHandoff={onOpenPhoneHandoff}
-                onAnnounce={setLiveStatus}
-                onNotify={onNotify}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="Devices settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <WearablesTab
+                    openSectionId={openSubAccordionId}
+                    onToggleSection={toggleSubAccordion}
+                    onOpenSection={openSubAccordion}
+                    settings={settings}
+                    todayBio={todayBio}
+                    wearables={wearables}
+                    onUpdateWearables={onUpdateWearables}
+                    onUpdateSettings={onUpdateSettings}
+                    onSyncWatch={onSyncWatch}
+                    onSimulateWatchCheckIn={onSimulateWatchCheckIn}
+                    onSimulateStressSpike={onSimulateStressSpike}
+                    onOpenPhoneHandoff={onOpenPhoneHandoff}
+                    onAnnounce={setLiveStatus}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* ================================================================
@@ -1089,15 +1150,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                     </button>
                   </div>
 
-                  {a11y.announcement && (
-                    <p
-                      role="status"
-                      aria-live="polite"
-                      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
-                    >
-                      {a11y.announcement}
-                    </p>
-                  )}
+                  <AccessibilityAnnouncementBanner />
                 </div>
 
                 {/* ============================================================
@@ -1336,28 +1389,36 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                 TAB 4: HELP & SUPPORT (Compassionate Grounding, 988/NAMI & Feedback)
                 ================================================================ */}
             {activeTab === 'support' && (
-              <HelpSupportTab
-                openSectionId={openSubAccordionId}
-                onToggleSection={toggleSubAccordion}
-                onOpenSection={openSubAccordion}
-                activeView={activeView}
-                themeLabel={settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)}
-                onLaunchBreathingReset={onLaunchBreathingReset}
-                onAnnounce={setLiveStatus}
-                onNotify={onNotify}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="Support settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <HelpSupportTab
+                    openSectionId={openSubAccordionId}
+                    onToggleSection={toggleSubAccordion}
+                    onOpenSection={openSubAccordion}
+                    activeView={activeView}
+                    themeLabel={settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)}
+                    onLaunchBreathingReset={onLaunchBreathingReset}
+                    onAnnounce={setLiveStatus}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
 
             {/* ================================================================
                 TAB 5: HELP, LEGAL & ABOUT (Version, Single-Open Legal & Defaults)
                 ================================================================ */}
             {activeTab === 'about' && (
-              <HelpLegalAboutTab
-                openSectionId={openSubAccordionId}
-                onToggleSection={toggleSubAccordion}
-                onResetAppDefaults={onResetAppDefaults}
-                onAnnounce={setLiveStatus}
-              />
+              <ErrorBoundary variant="panel" sectionLabel="About settings" resetKey={activeTab}>
+                <Suspense fallback={<SettingsSubTabSkeleton />}>
+                  <HelpLegalAboutTab
+                    openSectionId={openSubAccordionId}
+                    onToggleSection={toggleSubAccordion}
+                    onResetAppDefaults={onResetAppDefaults}
+                    onAnnounce={setLiveStatus}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             )}
           </div>
         </div>

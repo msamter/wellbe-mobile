@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppSettings, DailyBiometrics } from '../types/wellbe';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { safePrefersReducedMotion } from '../utils/browser';
 import {
   HapticStrength,
   WEARABLE_DEVICES,
@@ -141,11 +142,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
     } else if (!isSectionExpanded(key)) {
       onToggleSection(key);
     }
-    const reduced =
-      a11y.reduceMotion ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const reduced = a11y.reduceMotion || safePrefersReducedMotion();
 
     if (jumpTimerRef.current !== null) {
       window.clearTimeout(jumpTimerRef.current);
@@ -270,13 +267,13 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
         <span
           className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
           style={{
-            backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--border-strong)',
+            backgroundColor: checked ? 'var(--brand-action-bg)' : 'var(--switch-track-off)',
           }}
         >
           <span
             className="inline-block h-4 w-4 rounded-full transition-transform duration-150"
             style={{
-              backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb)',
+              backgroundColor: checked ? 'var(--brand-action-fg)' : 'var(--switch-thumb-off)',
               transform: checked ? 'translateX(24px)' : 'translateX(4px)',
             }}
           />

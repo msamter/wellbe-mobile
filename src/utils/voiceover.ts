@@ -20,6 +20,7 @@ interface SpeakOptions {
 
 const CLIENT_AUDIO_CACHE = new Map<string, string>();
 const IN_FLIGHT_FETCHES = new Map<string, Promise<string | null>>();
+const PENDING_REVOKE_URLS = new Set<string>();
 const CLIENT_CACHE_MAX = 40;
 
 let activeToken = 0;
@@ -27,6 +28,21 @@ let activeAudio: HTMLAudioElement | null = null;
 let activeAudioFadeRaf: number | null = null;
 let activeAudioResolve: ((played: boolean) => void) | null = null;
 let activeFetchAbort: AbortController | null = null;
+
+function flushPendingRevokes(): void {
+  if (PENDING_REVOKE_URLS.size === 0) return;
+  const activeSrc = activeAudio?.src ?? '';
+  for (const url of Array.from(PENDING_REVOKE_URLS)) {
+    if (url !== activeSrc) {
+      PENDING_REVOKE_URLS.delete(url);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore already-revoked object URLs
+      }
+    }
+  }
+}
 
 /** Ranked preferred calm/gentle female English voices across macOS, iOS, Windows, Android & Chrome */
 const PREFERRED_FEMALE_VOICE_PATTERNS: RegExp[] = [
@@ -93,7 +109,9 @@ function storeCachedUrl(key: string, url: string) {
     if (oldest) {
       const [oldKey, oldUrl] = oldest;
       CLIENT_AUDIO_CACHE.delete(oldKey);
-      if (activeAudio?.src !== oldUrl) {
+      if (activeAudio?.src === oldUrl) {
+        PENDING_REVOKE_URLS.add(oldUrl);
+      } else {
         URL.revokeObjectURL(oldUrl);
       }
     }
@@ -168,15 +186,28 @@ function getAvailableVoices(): Promise<SpeechSynthesisVoice[]> {
 
   return new Promise((resolve) => {
     let settled = false;
+    let timeoutId: number | null = null;
+    const onVoicesChanged = () => finish();
     const finish = () => {
       if (settled) return;
       settled = true;
-      window.speechSynthesis.removeEventListener('voiceschanged', onVoicesChanged);
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      try {
+        window.speechSynthesis.removeEventListener('voiceschanged', onVoicesChanged);
+      } catch {
+        // Ignore browsers without EventTarget speechSynthesis
+      }
       resolve(window.speechSynthesis.getVoices());
     };
-    const onVoicesChanged = () => finish();
-    window.speechSynthesis.addEventListener('voiceschanged', onVoicesChanged);
-    window.setTimeout(finish, 350);
+    try {
+      window.speechSynthesis.addEventListener('voiceschanged', onVoicesChanged);
+    } catch {
+      // Fall back to timeout only
+    }
+    timeoutId = window.setTimeout(finish, 350);
   });
 }
 
@@ -233,6 +264,8 @@ export function stopCalmVoice(): void {
     activeAudio = null;
   }
 
+  flushPendingRevokes();
+
   if (activeAudioResolve) {
     const settle = activeAudioResolve;
     activeAudioResolve = null;
@@ -287,6 +320,7 @@ export async function speakCalmFemaleVoice(
           activeAudioFadeRaf = null;
         }
         if (activeAudioResolve === finish) activeAudioResolve = null;
+        flushPendingRevokes();
         resolve(ok);
       };
       activeAudioResolve = finish;

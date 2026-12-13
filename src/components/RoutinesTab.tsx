@@ -18,6 +18,7 @@ import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { ExpressiveButton, ExpressiveChip } from './ExpressiveControls';
 
 interface RoutinesTabProps {
+  isActive?: boolean;
   routines: ScheduledRoutine[];
   entries?: MoodEntry[];
   latestEntry: MoodEntry | null;
@@ -54,6 +55,7 @@ function resolveContextualMode(entry: MoodEntry | null): ContextualMode {
 
 export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
   ({
+    isActive = true,
     routines,
     entries = [],
     latestEntry,
@@ -74,6 +76,12 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       () => new Map(RESET_PROTOCOLS.map((p) => [p.id, p])),
       []
     );
+
+    const activeEntriesRef = useRef<MoodEntry[]>(entries);
+    if (isActive) {
+      activeEntriesRef.current = entries;
+    }
+    const effectiveEntries = isActive ? entries : activeEntriesRef.current;
 
     const contextualMode = resolveContextualMode(latestEntry);
     const activeQuadrantStyle = latestEntry ? getQuadrantStyle(latestEntry.quadrant) : null;
@@ -101,14 +109,14 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       const todayKey = toLocalDateKey(new Date());
       let total = 0;
       let today = 0;
-      entries.forEach((entry) => {
+      effectiveEntries.forEach((entry) => {
         if (entry.emotionId === 'grateful' || entry.secondaryEmotionId === 'grateful') {
           total += 1;
           if (entry.dateKey === todayKey) today += 1;
         }
       });
       return { total, today };
-    }, [entries]);
+    }, [effectiveEntries]);
 
     // Inline Gratitude Capture state directly inside Routines
     const [gratitudeDraft, setGratitudeDraft] = useState('');
@@ -155,6 +163,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       const trimmed = gratitudeDraft.trim();
       if (!trimmed) {
         setGratitudeError('Add a short anchor or quiet win before saving.');
+        document.getElementById('routine-gratitude-input')?.focus();
         return;
       }
       setGratitudeError('');
@@ -356,7 +365,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                       selected={selected}
                       showCheckOnSelect={false}
                       onClick={() => handleSelectDuration(mins)}
-                      className="min-h-[40px] min-w-[58px] justify-center"
+                      className="min-h-[44px] min-w-[58px] justify-center"
                       toneStyle={
                         selected
                           ? {
@@ -562,13 +571,15 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                             style={{
                               backgroundColor: routine.enabled
                                 ? 'var(--accent-primary)'
-                                : 'var(--border-strong)',
+                                : 'var(--switch-track-off)',
                             }}
                           >
                             <span
                               className="inline-block h-3 w-3 rounded-full transition-transform duration-150"
                               style={{
-                                backgroundColor: 'var(--switch-thumb)',
+                                backgroundColor: routine.enabled
+                                  ? 'var(--switch-thumb)'
+                                  : 'var(--switch-thumb-off)',
                                 transform: routine.enabled
                                   ? 'translateX(14px)'
                                   : 'translateX(2px)',
@@ -708,6 +719,8 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                       setGratitudeDraft(e.target.value);
                       if (gratitudeError) setGratitudeError('');
                     }}
+                    aria-invalid={Boolean(gratitudeError)}
+                    aria-describedby={gratitudeError ? 'routine-gratitude-error' : undefined}
                     placeholder={lowEnergyGratitudePlaceholder}
                     className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
                   />
@@ -721,7 +734,11 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                   </ExpressiveButton>
                 </div>
                 {gratitudeError && (
-                  <p role="alert" className="text-xs font-medium text-[var(--q-red-fg)]">
+                  <p
+                    id="routine-gratitude-error"
+                    role="alert"
+                    className="text-xs font-medium text-[var(--q-red-fg)]"
+                  >
                     {gratitudeError}
                   </p>
                 )}

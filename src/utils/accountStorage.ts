@@ -452,8 +452,26 @@ function sanitizeProfileBlock(raw: unknown): AccountState['profile'] {
   };
 }
 
+function cloneDefaultAccountState(): AccountState {
+  return {
+    profile: {
+      ...DEFAULT_ACCOUNT_STATE.profile,
+      providers: {
+        google: { ...DEFAULT_ACCOUNT_STATE.profile.providers.google },
+        apple: { ...DEFAULT_ACCOUNT_STATE.profile.providers.apple },
+        microsoft: { ...DEFAULT_ACCOUNT_STATE.profile.providers.microsoft },
+      },
+    },
+    security: { ...DEFAULT_ACCOUNT_STATE.security },
+    billing: {
+      ...DEFAULT_ACCOUNT_STATE.billing,
+      invoices: DEFAULT_ACCOUNT_STATE.billing.invoices.map((inv) => ({ ...inv })),
+    },
+  };
+}
+
 export function loadAccountState(): AccountState {
-  if (typeof window === 'undefined') return DEFAULT_ACCOUNT_STATE;
+  if (typeof window === 'undefined') return cloneDefaultAccountState();
   try {
     const rawAccount = window.localStorage.getItem(ACCOUNT_STORAGE_KEY);
     if (rawAccount) {
@@ -515,7 +533,7 @@ export function loadAccountState(): AccountState {
                   (inv.status === 'Paid' || inv.status === 'Refunded')
               )
               .slice(0, 24)
-          : DEFAULT_ACCOUNT_STATE.billing.invoices;
+          : DEFAULT_ACCOUNT_STATE.billing.invoices.map((inv) => ({ ...inv }));
 
         return {
           profile,
@@ -529,7 +547,9 @@ export function loadAccountState(): AccountState {
                 ? billIn.renewalDate.trim()
                 : DEFAULT_ACCOUNT_STATE.billing.renewalDate,
             invoices:
-              invoices.length > 0 ? invoices : DEFAULT_ACCOUNT_STATE.billing.invoices,
+              invoices.length > 0
+                ? invoices
+                : DEFAULT_ACCOUNT_STATE.billing.invoices.map((inv) => ({ ...inv })),
           },
         };
       }
@@ -542,7 +562,7 @@ export function loadAccountState(): AccountState {
       if (legacyParsed && typeof legacyParsed === 'object') {
         const migratedProfile = sanitizeProfileBlock(legacyParsed);
         const migratedState: AccountState = {
-          ...DEFAULT_ACCOUNT_STATE,
+          ...cloneDefaultAccountState(),
           profile: migratedProfile,
         };
         try {
@@ -554,9 +574,9 @@ export function loadAccountState(): AccountState {
       }
     }
   } catch {
-    return DEFAULT_ACCOUNT_STATE;
+    return cloneDefaultAccountState();
   }
-  return DEFAULT_ACCOUNT_STATE;
+  return cloneDefaultAccountState();
 }
 
 export function saveAccountState(state: AccountState): void {

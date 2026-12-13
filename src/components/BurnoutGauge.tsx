@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
 import { Sparkles, Wind } from 'lucide-react';
 import { TrendsAnalytics } from '../utils/analytics';
 import { useAccessibility } from '../context/AccessibilityContext';
@@ -191,7 +191,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               {PREVIEW_OPTIONS.map((opt) => {
                 const active = preview === opt.id;
                 return (
-                  <motion.button
+                  <m.button
                     key={opt.id}
                     type="button"
                     onClick={() => setPreview(opt.id)}
@@ -206,7 +206,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                       borderRadius: active ? '12px' : m3Shapes.pill,
                     }}
                     transition={fastSpring}
-                    className="wb-m3-label-strong min-h-[38px] min-w-0 select-none truncate px-2 text-xs transition-colors sm:min-h-[36px] sm:px-3"
+                    className="wb-m3-label-strong min-h-[44px] min-w-0 select-none truncate px-2 text-xs transition-colors sm:px-3"
                     style={{
                       backgroundColor: active ? 'var(--accent-primary)' : 'transparent',
                       color: active ? 'var(--accent-primary-ink)' : 'var(--ink-muted)',
@@ -214,7 +214,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                     }}
                   >
                     {opt.label}
-                  </motion.button>
+                  </m.button>
                 );
               })}
             </div>
@@ -277,7 +277,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 opacity={displayZone === 'Burnout Risk' ? 1 : 0.32}
               />
 
-              <motion.line
+              <m.line
                 x1={GAUGE_CX}
                 y1={GAUGE_CY}
                 initial={false}
@@ -324,7 +324,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
 
             <div className="-mt-1 flex flex-col items-center text-center" aria-live="polite">
               <div className="flex items-baseline justify-center gap-1">
-                <motion.span
+                <m.span
                   key={`${preview}-${displayScore}`}
                   initial={reduceMotion ? false : { opacity: 0.45, y: 6, scale: 0.92 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -332,13 +332,13 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                   className="wb-m3-metric inline-block text-[40px] text-[var(--ink-primary)] sm:text-[42px]"
                 >
                   {displayScore}
-                </motion.span>
+                </m.span>
                 <span className="wb-m3-label-strong text-sm text-[var(--ink-muted)] tabular-nums">
                   /100
                 </span>
               </div>
 
-              <motion.span
+              <m.span
                 key={`${preview}-${displayZone}`}
                 initial={reduceMotion ? false : { opacity: 0.5, scale: 0.94 }}
                 animate={{
@@ -362,7 +362,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                       ? ' · Moderate'
                       : ' · High Load')}
                 {preview !== 'live' && ' · Preview'}
-              </motion.span>
+              </m.span>
             </div>
           </div>
 
@@ -372,7 +372,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
                 {preview === 'live' ? 'Avg Sleep' : 'Target Sleep'}
               </dt>
-              <motion.dd
+              <m.dd
                 key={`sleep-${preview}-${biometricSummary.sleep}`}
                 initial={reduceMotion ? false : { opacity: 0.4, y: 3 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -380,14 +380,14 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 className="wb-m3-metric mt-1.5 text-[15px] text-[var(--ink-primary)]"
               >
                 {biometricSummary.sleep}
-              </motion.dd>
+              </m.dd>
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
               <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
-                {isPlain ? 'Resting HR' : 'Resting HR'}
+                {isPlain ? 'Heart Rate' : 'Resting HR'}
                 {preview === 'live' && heartRatePaused ? ' · Saved' : ''}
               </dt>
-              <motion.dd
+              <m.dd
                 key={`rhr-${preview}-${biometricSummary.rhrShort}`}
                 initial={reduceMotion ? false : { opacity: 0.4, y: 3 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -395,13 +395,13 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 className="wb-m3-metric mt-1.5 text-[15px] text-[var(--ink-primary)]"
               >
                 {biometricSummary.rhrShort}
-              </motion.dd>
+              </m.dd>
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
               <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
                 Low-energy
               </dt>
-              <motion.dd
+              <m.dd
                 key={`low-${preview}-${biometricSummary.lowEnergy}`}
                 initial={reduceMotion ? false : { opacity: 0.4, y: 3 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -409,11 +409,11 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 className="wb-m3-metric mt-1.5 text-[15px] text-[var(--ink-primary)]"
               >
                 {biometricSummary.lowEnergy}
-              </motion.dd>
+              </m.dd>
             </div>
           </dl>
 
-          <motion.p
+          <m.p
             key={`guidance-${preview}-${displayZone}`}
             initial={reduceMotion ? false : { opacity: 0.45, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -421,7 +421,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             className="wb-prose mt-3.5 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]"
           >
             {displayGuidance}
-          </motion.p>
+          </m.p>
         </div>
 
         {/* Routine Action: Navigate to Routines (M3 Expressive Filled Pill -> Squircle) */}
