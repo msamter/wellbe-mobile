@@ -387,7 +387,7 @@ export const ExpressiveChip = React.memo(
           )}
           <span>{label}</span>
           {typeof count === 'number' && count > 0 && (
-            <span className="opacity-70">{count}</span>
+            <span className="wb-chip-count">{count}</span>
           )}
         </m.button>
       );

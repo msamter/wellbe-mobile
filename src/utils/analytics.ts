@@ -255,7 +255,7 @@ export function computeAnalytics(
 
   const rangeLabel =
     dailySeries.length > 0
-      ? `${dailySeries[0].fullDateLabel} – ${dailySeries[dailySeries.length - 1].fullDateLabel}`
+      ? `${dailySeries[0].fullDateLabel} to ${dailySeries[dailySeries.length - 1].fullDateLabel}`
       : 'Last 7 days';
 
   const activeStreak = computeActiveStreak(entries);

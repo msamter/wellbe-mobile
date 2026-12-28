@@ -160,7 +160,6 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
     return (
       <section
         aria-labelledby="burnout-gauge-heading"
-        data-edge-recede=""
         className="wb-surface flex h-full min-w-0 flex-col justify-between rounded-[24px] p-4 sm:p-5"
       >
         <div className="min-w-0">
@@ -369,7 +368,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
           {/* Biometric Summary Strip (Live telemetry in Live mode; zone benchmarks in Preview mode) */}
           <dl className="mt-4 grid grid-cols-3 divide-x divide-[var(--border-hairline)] rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] py-3 text-center">
             <div className="min-w-0 px-1.5 sm:px-2">
-              <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
+              <dt className="wb-m3-eyebrow truncate text-[var(--ink-muted)]">
                 {preview === 'live' ? 'Avg Sleep' : 'Target Sleep'}
               </dt>
               <m.dd
@@ -383,7 +382,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               </m.dd>
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
-              <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
+              <dt className="wb-m3-eyebrow truncate text-[var(--ink-muted)]">
                 {isPlain ? 'Heart Rate' : 'Resting HR'}
                 {preview === 'live' && heartRatePaused ? ' · Saved' : ''}
               </dt>
@@ -398,7 +397,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               </m.dd>
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
-              <dt className="wb-m3-eyebrow truncate text-[10px] text-[var(--ink-muted)]">
+              <dt className="wb-m3-eyebrow truncate text-[var(--ink-muted)]">
                 Low-energy
               </dt>
               <m.dd
@@ -426,7 +425,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
 
         {/* Routine Action: Navigate to Routines (M3 Expressive Filled Pill -> Squircle) */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-hairline)] pt-3.5">
-          <span className="wb-m3-eyebrow text-[10px] text-[var(--ink-muted)]">
+          <span className="wb-m3-eyebrow text-[var(--ink-muted)]">
             {isPlain ? 'Guided calming exercises' : 'Vagal recovery modules'}
           </span>
           <ExpressiveButton

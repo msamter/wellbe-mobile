@@ -632,7 +632,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                     <span>{profileSavedNotice}</span>
                   </p>
                 ) : (
-                  <p className="text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                  <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
                     Stored locally on this device.
                   </p>
                 )}
@@ -1150,7 +1150,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3.5"
               >
                 <p className="text-xs font-semibold text-[var(--ink-secondary)]">
-                  Choose a plan — effective immediately with transparent pricing
+                  Choose a plan (effective immediately with transparent pricing)
                 </p>
                 <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Subscription tiers">
                   {PLAN_OPTIONS.map((plan) => {
@@ -1286,7 +1286,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                             {inv.amount}
                           </span>
                         </div>
-                        <p className="mt-0.5 break-words text-[11px] leading-relaxed text-[var(--ink-muted)] tabular-nums">
+                        <p className="mt-0.5 break-words text-xs leading-relaxed text-[var(--ink-muted)] tabular-nums">
                           {inv.date} · {inv.invoiceNumber}{' '}
                           <span
                             className="inline-flex items-center gap-1 whitespace-nowrap font-semibold"

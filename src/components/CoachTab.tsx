@@ -124,7 +124,7 @@ const CoachMessageRow: React.FC<CoachMessageRowProps> = React.memo(
                   onClick={() => onToggleSpeak(msg)}
                   aria-pressed={isSpeaking}
                   aria-label={isSpeaking ? 'Stop voiceover' : 'Listen with gentle voice'}
-                  className="-my-2.5 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                  className="-my-2.5 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                 >
                   {isSpeaking ? (
                     <>
@@ -731,7 +731,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                           <p className="text-xs font-semibold text-[var(--ink-primary)]">
                             Reviewing your 7-day logs &amp; biometrics
                           </p>
-                          <p className="text-[11px] text-[var(--ink-muted)]">
+                          <p className="text-xs text-[var(--ink-muted)]">
                             Drafting a grounded reflection…
                           </p>
                         </div>

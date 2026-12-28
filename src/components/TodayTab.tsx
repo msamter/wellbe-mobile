@@ -134,7 +134,6 @@ const PredictiveNudgesCard: React.FC<PredictiveNudgesCardProps> = React.memo(
   ({ nextNudge, dndEnabled, plainLanguage, onToggleDnd, onOpenManageNudges }) => (
     <section
       aria-labelledby="predictive-nudges-heading"
-      data-edge-recede=""
       className="wb-surface rounded-2xl p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -395,7 +394,6 @@ const TodayRoutineResetCard: React.FC<TodayRoutineResetCardProps> = React.memo(
   }) => (
     <section
       aria-labelledby="today-reset-heading"
-      data-edge-recede=""
       className="wb-surface space-y-5 rounded-2xl p-5"
     >
       {/* Context Header */}
@@ -553,7 +551,6 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
         ref={cardRef}
         role="region"
         aria-label={`Optional context for logged ${emotionLabel} check-in`}
-        data-edge-recede=""
         data-no-drag-scroll="true"
         onKeyDown={handleKeyDown}
         onBlurCapture={(e) => {
@@ -1334,19 +1331,18 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           >
             How are you feeling?
           </h1>
-          <p className="mt-0.5 text-[11.5px] font-normal leading-tight text-[var(--ink-muted)] tabular-nums sm:text-[13px]">
+          <p className="mt-0.5 text-[13px] font-normal leading-tight text-[var(--ink-muted)] tabular-nums">
             <LiveDateTimeLine isActive={isActive} />
           </p>
         </section>
 
         {/* Main Responsive Desktop Bento: Left = Latest Emotion Card + 16-Emotion Check-In Matrix, Right = Nudges & Somatic Resets */}
-        <div className="grid grid-cols-1 gap-2.5 sm:gap-3.5 lg:grid-cols-12 lg:items-stretch lg:gap-5">
+        <div className="grid grid-cols-1 gap-2.5 sm:gap-3.5 lg:grid-cols-12 lg:items-start lg:gap-5">
           {/* Left Primary Column */}
           <div className="flex min-w-0 flex-col gap-2 sm:gap-3 lg:col-span-7">
             {/* Latest Emotion Card (2px Active Outline + Finite 8s Ambient Glow + Inside-Box Definition & Physical Cues) */}
             <section
               aria-label="Latest logged emotion"
-              data-edge-recede=""
               data-has-emotion={latestEntry ? 'true' : 'false'}
               data-blended="false"
               data-glow-phase={settings.reduceMotion ? 'idle' : glowPhase}
@@ -1383,7 +1379,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
 
                 {/* Card Header Row: Pinned top-left "Latest" label & top-right [i] info toggle so emotion title centers geometrically */}
                 <div className="pointer-events-none absolute inset-x-3 top-2 z-20 flex items-center justify-between gap-2 sm:inset-x-4 sm:top-3">
-                  <p className="text-[11.5px] font-semibold tracking-tight opacity-85 sm:text-xs">
+                  <p className="text-xs font-semibold tracking-tight opacity-90 sm:text-[13px]">
                     Latest
                   </p>
 
@@ -1532,7 +1528,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                   >
                     Quick Check-In
                   </h2>
-                  <p className="mt-0.5 text-[11px] leading-tight text-[var(--ink-muted)] sm:text-xs">
+                  <p className="mt-0.5 text-[13px] leading-snug text-[var(--ink-muted)]">
                     {settings.plainLanguage
                       ? 'Tap how you feel right now to save it.'
                       : 'Tap any emotion to log immediately.'}
@@ -1565,7 +1561,6 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                 reduceMotion={settings.reduceMotion}
                 glowActive={isGlowActive}
                 glowBurstId={glowBurstId}
-                recedeQuadrants
                 ariaLabel="16-emotion quick check-in matrix"
                 className="sm:flex-1"
               />
@@ -1589,13 +1584,12 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           </div>
 
           {/* Right Column: Predictive Check-In Nudges + Today's Routine & Quick Reset */}
-          <div className="min-w-0 space-y-6 lg:col-span-5">
+          <div className="min-w-0 space-y-4 sm:space-y-5 lg:col-span-5">
             {/* Focus Mode Compact Disclosure Toggle */}
             {settings.focusMode && (
               <button
                 type="button"
                 aria-expanded={focusExpanded}
-                data-edge-recede=""
                 onClick={() => setFocusExpanded((e) => !e)}
                 className="wb-surface flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
               >

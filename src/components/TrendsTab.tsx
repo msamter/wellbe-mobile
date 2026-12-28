@@ -70,7 +70,7 @@ const TRENDS_TOOLTIP_WRAPPER_STYLE: React.CSSProperties = {
 
 const TOOLTIP_ALLOW_ESCAPE = { x: false, y: false };
 const AXIS_TICK_STYLE = { fill: 'var(--chart-axis)', fontSize: 11 };
-const MOOD_CHART_MARGIN = { top: 10, right: 8, left: 0, bottom: 0 };
+const MOOD_CHART_MARGIN = { top: 10, right: 22, left: 0, bottom: 0 };
 const CORR_CHART_MARGIN = { top: 10, right: 4, left: 0, bottom: 0 };
 const MOOD_DOMAIN: [number, number] = [1, 5];
 const MOOD_TICKS = [1, 2, 3, 4, 5];
@@ -104,11 +104,11 @@ function buildFriendlyPatternCopy(
     return metric === 'sleep'
       ? {
           headline: 'Still getting to know your rhythm',
-          body: 'Check in on a few more days to gently notice how sleep and mood tend to move together—no rush, log whenever it feels helpful.',
+          body: 'Check in on a few more days to gently notice how sleep and mood tend to move together. No rush, log whenever it feels helpful.',
         }
       : {
           headline: 'Still getting to know your rhythm',
-          body: 'Check in on a few more days to gently notice how daily movement and mood tend to move together—no rush, log whenever it feels helpful.',
+          body: 'Check in on a few more days to gently notice how daily movement and mood tend to move together. No rush, log whenever it feels helpful.',
         };
   }
 
@@ -121,7 +121,7 @@ function buildFriendlyPatternCopy(
     ) {
       return {
         headline: 'More restful nights often lined up with steadier days',
-        body: `On days following 7+ hours of sleep, your mood averaged ${stats.aboveAvg.toFixed(1)}/5 compared with ${stats.belowAvg.toFixed(1)}/5 after shorter nights. Rest looks like a supportive anchor—not a strict rule.`,
+        body: `On days following 7+ hours of sleep, your mood averaged ${stats.aboveAvg.toFixed(1)}/5 compared with ${stats.belowAvg.toFixed(1)}/5 after shorter nights. Rest looks like a supportive anchor, not a strict rule.`,
       };
     }
     if (
@@ -138,7 +138,7 @@ function buildFriendlyPatternCopy(
     const steadyAvg = stats.aboveAvg ?? fallbackAvgMood;
     return {
       headline: 'Mood stayed fairly steady across different sleep lengths',
-      body: `Over the past ${rangeDays} days, your mood stayed around ${steadyAvg !== null ? `${steadyAvg.toFixed(1)}/5` : 'a steady baseline'} across longer and shorter nights—everyday moments and recovery breaks likely played just as big a role.`,
+      body: `Over the past ${rangeDays} days, your mood stayed around ${steadyAvg !== null ? `${steadyAvg.toFixed(1)}/5` : 'a steady baseline'} across longer and shorter nights. Everyday moments and recovery breaks likely played just as big a role.`,
     };
   }
 
@@ -156,7 +156,7 @@ function buildFriendlyPatternCopy(
   if (stats.liftDelta !== null && stats.liftDelta < -0.15) {
     return {
       headline: 'Quieter days aligned with calmer check-ins',
-      body: `Lower-step days lined up with steadier moods this ${periodWord}—a gentle reminder that slower pacing and rest can be just as supportive as staying active.`,
+      body: `Lower-step days lined up with steadier moods this ${periodWord}, a gentle reminder that slower pacing and rest can be just as supportive as staying active.`,
     };
   }
   return {
@@ -453,7 +453,6 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
         {/* Emotional Distribution (Top Spotlight — GPU-safe spring scaleX) */}
         <section
           aria-labelledby="emotional-dist-heading"
-          data-edge-recede=""
           data-stagger={staggerActive ? '0' : undefined}
           className={`wb-surface ${staggerActive ? 'wb-stagger-card ' : ''}min-w-0 rounded-[24px] p-4 sm:p-5`}
         >
@@ -509,7 +508,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                           {bucket.label}
                         </span>
                         <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
-                          <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                          <span className="text-xs font-medium text-[var(--ink-muted)]">
                             {bucket.count} {bucket.count === 1 ? 'entry' : 'entries'}
                           </span>
                           <span className="wb-m3-metric text-[14px] text-[var(--ink-primary)]">
@@ -553,7 +552,6 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
             {/* Interactive 7-Day / 30-Day Mood Curve + Synchronized 7-Day Selector Strip */}
             <section
               aria-labelledby="mood-curve-heading"
-              data-edge-recede=""
               data-stagger={staggerActive ? '1' : undefined}
               className={`wb-surface ${staggerActive ? 'wb-stagger-card ' : ''}flex flex-1 flex-col justify-between rounded-[24px] p-4 sm:p-5`}
             >
@@ -690,10 +688,10 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                   tabIndex={0}
                   role="region"
                   aria-label="Recent 7 days mood strip"
-                  className="scroll-fade-x overflow-x-auto pb-1 pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                  className="overflow-x-auto py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
                 >
                   <div
-                    className="grid min-w-[332px] grid-cols-7 gap-1.5 px-0.5 sm:min-w-0 sm:gap-2"
+                    className="grid min-w-[324px] grid-cols-7 gap-0.5 px-[2px] sm:min-w-0 sm:gap-2 sm:px-0.5"
                     role="group"
                     aria-label="Select day to inspect across Trends charts"
                   >
@@ -733,8 +731,8 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                           <span
                             className={
                               active
-                                ? 'wb-m3-label-strong text-[11.5px]'
-                                : 'text-[11px] font-medium opacity-85'
+                                ? 'wb-m3-label-strong text-xs'
+                                : 'text-xs font-medium opacity-90'
                             }
                           >
                             {day.shortDay}
@@ -743,7 +741,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                             className={
                               active
                                 ? 'wb-m3-metric text-[13px]'
-                                : 'font-mono-tabular text-[11px] font-semibold opacity-90'
+                                : 'font-mono-tabular text-xs font-semibold opacity-90'
                             }
                           >
                             {day.avgMood !== null ? day.avgMood.toFixed(1) : '—'}
@@ -809,7 +807,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                       </span>
                     </div>
                     {selectedDayTags.length > 0 && (
-                      <span className="wb-m3-eyebrow text-[10px] text-[var(--ink-muted)]">
+                      <span className="wb-m3-eyebrow text-[var(--ink-muted)]">
                         {selectedDayTags.join(' · ')}
                       </span>
                     )}
@@ -870,7 +868,6 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
           /* Row 3: Mind-Body Pattern Card (Leads with Expressive Plain-English Takeaway) */
           <section
             aria-labelledby="mind-body-pattern-heading"
-            data-edge-recede=""
             data-stagger={staggerActive ? '3' : undefined}
             className={`wb-surface ${staggerActive ? 'wb-stagger-card ' : ''}min-w-0 rounded-[24px] p-4 sm:p-5`}
           >
@@ -1062,7 +1059,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                   </>
                 )}
               </span>
-              <span className="wb-m3-eyebrow text-[10px] text-[var(--ink-muted)]">
+              <span className="wb-m3-eyebrow text-[var(--ink-muted)]">
                 Observed over {rangeDays} days · For gentle reflection
               </span>
             </div>

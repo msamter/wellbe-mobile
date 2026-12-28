@@ -988,7 +988,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                   aria-label="Live theme and accessibility preview"
                   className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3.5 sm:p-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
                     <span>Live Mini Preview</span>
                     <span className="font-mono-tabular">
                       {a11y.highContrast ? 'AAA Contrast' : 'AA+ Contrast'}
@@ -1018,7 +1018,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                         <AffectiveGlyph emotionId="calm" quadrant="green" size={14} />
                         <span>Calm</span>
                         {a11y.patternAssist && (
-                          <span className="font-mono-tabular text-[10px] opacity-90">Calm+</span>
+                          <span className="font-mono-tabular text-[11px] opacity-90">Calm+</span>
                         )}
                       </span>
                     </div>
@@ -1034,7 +1034,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                       <Wind className="h-3.5 w-3.5 shrink-0" />
                       <span>{a11y.plainLanguage ? 'Start Breathing' : '4-7-8 Reset'}</span>
                       <span
-                        className="ml-0.5 rounded-md px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold"
+                        className="ml-0.5 rounded-md px-1.5 py-0.5 font-mono-tabular text-[11px] font-bold"
                         style={{
                           backgroundColor: 'var(--accent-highlight)',
                           color: 'var(--accent-highlight-ink)',
@@ -1105,7 +1105,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                         <Sparkles className="h-3.5 w-3.5 shrink-0" />
                         <span>Overwhelmed Right Now</span>
                       </span>
-                      <span className="mt-0.5 text-[11px] opacity-85">
+                      <span className="mt-0.5 text-xs opacity-85">
                         Calm · Still · Focus · Plain · Quiet
                       </span>
                     </button>
@@ -1132,7 +1132,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                       }}
                     >
                       <span className="text-xs font-semibold">Max Clarity</span>
-                      <span className="mt-0.5 text-[11px] opacity-85">
+                      <span className="mt-0.5 text-xs opacity-85">
                         AAA · Solid · Reading · Patterns
                       </span>
                     </button>
@@ -1144,7 +1144,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                       className="flex min-h-[52px] flex-col items-start justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 py-2.5 text-left text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-hover)]"
                     >
                       <span className="text-xs font-semibold">Reset to Defaults</span>
-                      <span className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                      <span className="mt-0.5 text-xs text-[var(--ink-muted)]">
                         Restore OS &amp; app defaults
                       </span>
                     </button>
@@ -1237,7 +1237,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
 
                           {/* Group 1: Visual & Contrast */}
                           <div>
-                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                            <p className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
                               {a11y.plainLanguage ? 'Colors & Visual Comfort' : 'Visual & Contrast'}
                             </p>
                             <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
@@ -1266,7 +1266,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
 
                           {/* Group 2: Motion & Sensory */}
                           <div>
-                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                            <p className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
                               {a11y.plainLanguage ? 'Motion & Sound' : 'Motion & Sensory'}
                             </p>
                             <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
@@ -1285,7 +1285,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
 
                           {/* Group 3: Reading & Focus */}
                           <div>
-                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                            <p className="mb-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
                               {a11y.plainLanguage ? 'Reading & Focus' : 'Reading & Cognitive Load'}
                             </p>
                             <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">

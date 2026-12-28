@@ -44,31 +44,31 @@ export const CAPSULE_NAV_TABS: CapsuleTabItem[] = [
   {
     id: 'today',
     label: 'Today',
-    plainDescription: 'Today — Check-in and daily overview',
+    plainDescription: 'Today: Check-in and daily overview',
     icon: Sun,
   },
   {
     id: 'routines',
     label: 'Routines',
-    plainDescription: 'Routines — Scheduled calming habits',
+    plainDescription: 'Routines: Scheduled calming habits',
     icon: Layers,
   },
   {
     id: 'log',
     label: 'Log',
-    plainDescription: 'Log — Past mood entries and notes',
+    plainDescription: 'Log: Past mood entries and notes',
     icon: NotepadIcon,
   },
   {
     id: 'trends',
     label: 'Trends',
-    plainDescription: 'Trends — Mood and wearable insights',
+    plainDescription: 'Trends: Mood and wearable insights',
     icon: BarChart3,
   },
   {
     id: 'coach',
     label: 'Coach',
-    plainDescription: 'Coach — Guided reflection support',
+    plainDescription: 'Coach: Guided reflection support',
     icon: MessageSquareHeart,
   },
 ];
@@ -315,7 +315,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
           aria-expanded={quickCheckInOpen}
           aria-label={
             plainLanguage
-              ? 'Quick Check-In — Log how you feel right now'
+              ? 'Quick Check-In: Log how you feel right now'
               : 'Quick Check-In'
           }
           title="Quick Check-In"

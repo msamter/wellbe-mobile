@@ -77,7 +77,7 @@ export const PRIVACY_POLICY_SECTIONS: LegalDocumentSection[] = [
 export const TERMS_OF_USE_SECTIONS: LegalDocumentSection[] = [
   {
     id: 'wellness-scope',
-    heading: '1. Supportive Wellness Tool — Not Medical Care',
+    heading: '1. Supportive Wellness Tool (Not Medical Care)',
     body: 'WELLBE+ is an emotional self-awareness and somatic pacing tool designed for everyday reflection and nervous-system regulation. It is not a medical device, clinical diagnostic tool, therapist, or substitute for licensed mental health or medical care.',
   },
   {

@@ -173,7 +173,7 @@ export const HeatmapD3: React.FC<HeatmapD3Props> = React.memo(
                 <span>
                   {VALENCE_FILLS[cat].label}
                   {patternAssist && (
-                    <span className="ml-1 font-mono-tabular text-[10px] opacity-85">
+                    <span className="ml-1 font-mono-tabular text-[11px] opacity-90">
                       ({VALENCE_FILLS[cat].code})
                     </span>
                   )}
@@ -182,7 +182,7 @@ export const HeatmapD3: React.FC<HeatmapD3Props> = React.memo(
             ))}
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--bio-mint)]">
               <span
-                className="flex h-3.5 w-3.5 items-center justify-center rounded-[4px] text-[9px] font-bold"
+                className="flex h-4 w-4 items-center justify-center rounded-[4px] text-[11px] font-bold"
                 style={{
                   border: '2px solid var(--bio-mint)',
                   backgroundColor: 'var(--bio-mint-soft)',
@@ -330,7 +330,7 @@ export const HeatmapD3: React.FC<HeatmapD3Props> = React.memo(
                             {cell.optimalHrv && (
                               <span
                                 aria-hidden="true"
-                                className="absolute right-1 top-0.5 z-10 text-[9px] font-bold leading-none"
+                                className="absolute right-1 top-0.5 z-10 text-[11px] font-bold leading-none"
                                 style={{ color: 'var(--bio-mint)' }}
                               >
                                 +
@@ -340,12 +340,12 @@ export const HeatmapD3: React.FC<HeatmapD3Props> = React.memo(
                               {cell.avgScore !== null ? cell.avgScore.toFixed(1) : '—'}
                             </span>
                             {patternAssist && style.code ? (
-                              <span className="relative z-10 mt-0.5 font-mono-tabular text-[9px] font-semibold leading-none opacity-90">
+                              <span className="relative z-10 mt-0.5 font-mono-tabular text-[10.5px] font-semibold leading-none opacity-95">
                                 {style.code}
                               </span>
                             ) : (
                               cell.entries.length > 1 && (
-                                <span className="relative z-10 mt-0.5 text-[10px] leading-none opacity-85 tabular-nums">
+                                <span className="relative z-10 mt-0.5 text-[11px] leading-none opacity-90 tabular-nums">
                                   {cell.entries.length}×
                                 </span>
                               )

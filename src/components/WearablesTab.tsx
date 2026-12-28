@@ -446,7 +446,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                   wearables.sensors.heartRateHrv ? '' : 'opacity-60'
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
                   <HeartPulse className="h-3.5 w-3.5 shrink-0 text-[var(--bio-mint)]" />
                   <span className="truncate">
                     {a11y.plainLanguage ? 'Heart Rate' : 'Live RHR'}
@@ -458,7 +458,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               </div>
 
               <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3">
-                <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
                   <BatteryCharging className="h-3.5 w-3.5 shrink-0 text-[var(--bio-mint)]" />
                   <span className="truncate">Battery</span>
                 </div>
@@ -472,7 +472,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                   wearables.sensors.heartRateHrv ? '' : 'opacity-60'
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
                   <Activity className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
                     {a11y.plainLanguage ? 'Heart Rhythm' : 'Est. HRV'}
@@ -488,7 +488,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                   wearables.sensors.sleep ? '' : 'opacity-60'
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
                   <Moon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Sleep</span>
                 </div>
@@ -801,7 +801,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               },
               'Mirror Phone Do Not Disturb',
               settings.dndEnabled
-                ? 'Synced with Today Predictive Nudges — Phone DND is currently On, so wrist alerts are quiet.'
+                ? 'Synced with Today Predictive Nudges. Phone DND is currently On, so wrist alerts are quiet.'
                 : 'Synced with Today Predictive Nudges so wrist alerts stay quiet during sleep or focus windows.',
               settings.dndEnabled && wearables.mirrorPhoneDnd ? (
                 <span

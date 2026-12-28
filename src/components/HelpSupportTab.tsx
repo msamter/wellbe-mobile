@@ -215,7 +215,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
               id="support-grounding-heading"
               className="text-sm font-semibold leading-snug text-[var(--ink-primary)]"
             >
-              Take a slow breath—you don&apos;t have to carry this alone.
+              Take a slow breath. You don&apos;t have to carry this alone.
             </h3>
             <p className="wb-prose text-xs leading-relaxed text-[var(--ink-secondary)]">
               Choose whichever next step feels easiest right now.
@@ -278,7 +278,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
                     >
                       988
                     </a>{' '}
-                    (Suicide &amp; Crisis Lifeline — free, confidential, 24/7).
+                    (Suicide &amp; Crisis Lifeline: free, confidential, 24/7).
                   </p>
                 </div>
               </div>

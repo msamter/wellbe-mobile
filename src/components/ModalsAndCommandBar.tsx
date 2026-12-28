@@ -935,7 +935,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
             {copyStatus === 'copied'
               ? 'Copied clinical summary to clipboard.'
               : copyStatus === 'failed'
-                ? 'Clipboard blocked — use Download TXT instead.'
+                ? 'Clipboard blocked. Use Download TXT instead.'
                 : ''}
           </span>
           <div className="flex flex-wrap items-center gap-2">

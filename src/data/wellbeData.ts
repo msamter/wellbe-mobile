@@ -37,10 +37,10 @@ export const DAY_WINDOWS: Array<{
   fullLabel: string;
   rangeLabel: string;
 }> = [
-  { id: 'morn', shortLabel: 'Morn', fullLabel: 'Morning', rangeLabel: '6:00 AM – 11:59 AM' },
-  { id: 'mid', shortLabel: 'Mid', fullLabel: 'Midday', rangeLabel: '12:00 PM – 3:59 PM' },
-  { id: 'aft', shortLabel: 'Aft', fullLabel: 'Afternoon', rangeLabel: '4:00 PM – 7:59 PM' },
-  { id: 'eve', shortLabel: 'Eve', fullLabel: 'Evening', rangeLabel: '8:00 PM – 11:59 PM' },
+  { id: 'morn', shortLabel: 'Morn', fullLabel: 'Morning', rangeLabel: '6:00 AM to 11:59 AM' },
+  { id: 'mid', shortLabel: 'Mid', fullLabel: 'Midday', rangeLabel: '12:00 PM to 3:59 PM' },
+  { id: 'aft', shortLabel: 'Aft', fullLabel: 'Afternoon', rangeLabel: '4:00 PM to 7:59 PM' },
+  { id: 'eve', shortLabel: 'Eve', fullLabel: 'Evening', rangeLabel: '8:00 PM to 11:59 PM' },
 ];
 
 /**
@@ -294,7 +294,7 @@ export const STEADY_EMOTION: EmotionDef = {
   pleasantness: 'neutral',
   suggestedProtocolId: 'grounding',
   definition: 'Even-keeled and grounded, moving through the moment without big swings.',
-  plainDefinition: 'Feeling balanced and okay—not too high, not too low.',
+  plainDefinition: 'Feeling balanced and okay, not too high or too low.',
   physicalCues: ['Even breath', 'Neutral posture', 'Grounded feet'],
 };
 
@@ -365,7 +365,7 @@ export const RESET_PROTOCOLS: ResetProtocol[] = [
     type: 'grounding',
     ctaLabel: 'Start Grounding Scan',
     steps: [
-      '5 things you can see right now — note shapes, light, and edges.',
+      '5 things you can see right now: note shapes, light, and edges.',
       '4 textures you can physically feel against skin or feet.',
       '3 distinct ambient sounds in the near or far background.',
       '2 subtle scents or qualities of the air around you.',
@@ -400,7 +400,7 @@ export const RESET_PROTOCOLS: ResetProtocol[] = [
     durationLabel: '1–2 min',
     targetState: 'For Happy',
     summary:
-      'Record one specific person, anchor, or small win in a single sentence — saved directly into your local Mood Log.',
+      'Record one specific person, anchor, or small win in a single sentence, saved directly into your local Mood Log.',
     scienceNote:
       'Specific, concrete gratitude notes correlate with improved evening sleep onset and sustained baseline mood.',
     type: 'gratitude',

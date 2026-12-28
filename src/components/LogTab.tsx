@@ -321,7 +321,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
                         ? `Collapse note for ${entry.emotionLabel}`
                         : `Expand note for ${entry.emotionLabel}`
                     }
-                    className="-my-2.5 inline-flex min-h-[44px] shrink-0 items-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                    className="-my-2.5 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
                   >
                     <span>{isNoteExpanded ? 'Less' : 'More'}</span>
                     {isNoteExpanded ? (
@@ -978,7 +978,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                       </button>
                     ) : (
                       <div className="mt-1 rounded-xl bg-[var(--q-red-bg)] p-2.5">
-                        <p className="text-[11px] font-medium text-[var(--q-red-fg)] tabular-nums">
+                        <p className="text-xs font-medium text-[var(--q-red-fg)] tabular-nums">
                           Delete all {entries.length} local check-ins?
                         </p>
                         <div className="mt-2 flex gap-1.5">
@@ -995,14 +995,14 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                               backgroundColor: 'var(--q-red-solid)',
                               color: 'var(--q-red-ink)',
                             }}
-                            className="min-h-[44px] flex-1 rounded-lg text-[11px] font-semibold"
+                            className="min-h-[44px] flex-1 rounded-lg text-xs font-semibold"
                           >
                             Confirm Clear
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmClear(false)}
-                            className="min-h-[44px] rounded-lg bg-[var(--surface-card)] px-3 text-[11px] font-medium text-[var(--ink-primary)]"
+                            className="min-h-[44px] rounded-lg bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--ink-primary)]"
                           >
                             Cancel
                           </button>
@@ -1080,7 +1080,6 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         {/* Date-Grouped Chronological Feed */}
         {groupedByDay.length === 0 ? (
           <section
-            data-edge-recede=""
             data-stagger="0"
             className="wb-surface wb-stagger-card rounded-2xl p-8 text-center"
           >
@@ -1130,7 +1129,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                     <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-primary)] sm:text-sm">
                       {group.label}
                     </h2>
-                    <span className="text-[11px] font-normal text-[var(--ink-muted)] tabular-nums sm:text-xs">
+                    <span className="text-xs font-normal text-[var(--ink-muted)] tabular-nums">
                       {group.entries.length}{' '}
                       {group.entries.length === 1 ? 'entry' : 'entries'}
                     </span>
@@ -1195,7 +1194,6 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
               return (
                 <section
                   key={group.dateKey}
-                  data-edge-recede=""
                   aria-label={`Logs for ${group.label}`}
                   className={!isGroupAboveFold ? 'wb-log-day-group' : undefined}
                 >

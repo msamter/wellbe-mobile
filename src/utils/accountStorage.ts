@@ -185,7 +185,7 @@ export const DEFAULT_ACCOUNT_STATE: AccountState = {
         amount: '$9.99',
         status: 'Paid',
         paymentSummary: 'Visa •••• 4242',
-        period: 'Nov 21, 2026 – Dec 21, 2026',
+        period: 'Nov 21, 2026 to Dec 21, 2026',
       },
       {
         id: 'inv-2026-10',
@@ -195,7 +195,7 @@ export const DEFAULT_ACCOUNT_STATE: AccountState = {
         amount: '$9.99',
         status: 'Paid',
         paymentSummary: 'Visa •••• 4242',
-        period: 'Oct 21, 2026 – Nov 21, 2026',
+        period: 'Oct 21, 2026 to Nov 21, 2026',
       },
       {
         id: 'inv-2026-09',
@@ -205,7 +205,7 @@ export const DEFAULT_ACCOUNT_STATE: AccountState = {
         amount: '$9.99',
         status: 'Paid',
         paymentSummary: 'Google Pay',
-        period: 'Sep 21, 2026 – Oct 21, 2026',
+        period: 'Sep 21, 2026 to Oct 21, 2026',
       },
       {
         id: 'inv-2026-08',

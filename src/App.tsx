@@ -1263,7 +1263,7 @@ export default function App() {
         setHandoffNoteDraft(note);
         showToast(
           `Watch check-in synced: ${def.label}`,
-          'Phone Handoff ready — add a quick follow-up note'
+          'Phone Handoff ready: add a quick follow-up note'
         );
       } else {
         showToast(`Watch check-in synced: ${def.label}`, 'Tagged as Logged via Watch');
@@ -1842,7 +1842,7 @@ export default function App() {
             onTriggerTestNudge={(n) =>
               showToast(
                 `Nudge Preview · ${n.timeLabel} ${n.title}`,
-                `${n.historicalBasis} — Tap Check In or open Routines for a quick reset.`
+                `${n.historicalBasis}. Tap Check In or open Routines for a quick reset.`
               )
             }
             onClose={() => setNudgesModalOpen(false)}

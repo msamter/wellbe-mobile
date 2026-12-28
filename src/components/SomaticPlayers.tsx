@@ -317,7 +317,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
                   />
                 )}
               </div>
-              <p className="truncate text-[11px] text-[var(--ink-muted)]">
+              <p className="truncate text-xs text-[var(--ink-muted)]">
                 {AMBIENT_TRACK_SUBTITLE} · {statusLabel}
               </p>
             </div>
@@ -778,7 +778,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
 
                   {/* Smooth Static Progress Bar for Current Phase (zero pulsing rings) */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-medium text-[var(--ink-muted)] tabular-nums">
+                    <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-muted)] tabular-nums">
                       <span>{breathPhase} progress</span>
                       <span>Session {sessionProgressPct}%</span>
                     </div>
@@ -837,7 +837,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                           }}
                         >
                           <p className="text-xs font-semibold">{seg.id}</p>
-                          <p className="font-mono-tabular text-[11px] opacity-90">{seg.dur}</p>
+                          <p className="font-mono-tabular text-xs opacity-90">{seg.dur}</p>
                         </div>
                       );
                     })}
@@ -1374,7 +1374,7 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
                     }}
                   >
                     <p className="text-xs font-semibold">{seg.id}</p>
-                    <p className="font-mono-tabular text-[11px] opacity-90">{seg.dur}</p>
+                    <p className="font-mono-tabular text-xs opacity-90">{seg.dur}</p>
                   </div>
                 );
               })}

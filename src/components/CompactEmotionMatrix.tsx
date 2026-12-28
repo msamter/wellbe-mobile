@@ -188,7 +188,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
     const tapRadius = isSheet ? '9px' : '8px';
 
     const tileSizeClass = isInline
-      ? 'wb-emotion-tile-inline sm:h-full px-2 sm:px-3.5 lg:px-4'
+      ? 'wb-emotion-tile-inline sm:h-full px-2.5'
       : isSheet
         ? 'wb-emotion-tile-sheet h-full w-full min-h-0 px-3.5 sm:px-5'
         : 'min-h-[44px] px-2.5';
@@ -197,7 +197,6 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
       <m.button
         ref={handleRef}
         type="button"
-        role={isSheet ? undefined : 'gridcell'}
         data-no-drag-scroll="true"
         data-selected={isActive ? 'true' : 'false'}
         data-quadrant={emotion.quadrant}
@@ -231,7 +230,9 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         onDragStart={(e) => e.preventDefault()}
         onKeyDown={(e) => onKeyDownItem(e, globalIdx)}
         onFocus={() => onFocusItem(globalIdx)}
-        className={`wb-emotion-tile group relative isolate flex w-full min-w-0 select-none touch-manipulation flex-row items-center justify-between gap-2 text-left ${
+        className={`wb-emotion-tile group relative isolate flex w-full min-w-0 select-none touch-manipulation flex-row items-center justify-between ${
+          isInline ? 'gap-1' : 'gap-2'
+        } text-left ${
           isActive
             ? 'hover:brightness-[1.03]'
             : 'hover:brightness-[0.98] dark:hover:brightness-[1.06]'
@@ -316,7 +317,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
 
         <span
           className={`relative z-10 flex min-w-0 items-center ${
-            isSheet ? 'gap-2.5 sm:gap-3' : isInline ? 'gap-1.5 sm:gap-2.5' : 'gap-1.5 sm:gap-2'
+            isSheet ? 'gap-2.5 sm:gap-3' : isInline ? 'gap-1.5' : 'gap-1.5 sm:gap-2'
           }`}
         >
           <m.span
@@ -361,7 +362,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
               exit={reduceMotion ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
               transition={spatialSpring}
               className={`relative z-10 flex shrink-0 items-center justify-center rounded-full ${
-                isSheet ? 'h-5 w-5' : 'h-4 w-4'
+                isSheet ? 'h-5 w-5' : isInline ? 'h-3.5 w-3.5' : 'h-4 w-4'
               }`}
               style={{
                 backgroundColor: qStyle.ink,
@@ -377,6 +378,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
 
     return (
       <div
+        role={isSheet ? undefined : 'gridcell'}
         data-quadrant={emotion.quadrant}
         data-tap-anim={tapAnimPhase}
         onAnimationEnd={(e) => {

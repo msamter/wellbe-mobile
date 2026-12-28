@@ -271,7 +271,6 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
         {latestEntry && contextualMode !== 'standard' && activeQuadrantStyle && (
           <section
             aria-label="Contextual routine priority"
-            data-edge-recede=""
             data-stagger="0"
             className="wb-routine-context-banner wb-stagger-card rounded-2xl p-4 sm:p-5"
             style={{
@@ -332,7 +331,6 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
         {/* Native Routine Controls Bar: Reset Duration + Quick Native Triggers (Voice Panic Anchor & Gratitude Capture) */}
         <section
           aria-labelledby="routine-controls-heading"
-          data-edge-recede=""
           data-stagger={controlsStaggerIdx}
           className="wb-surface wb-stagger-card rounded-2xl p-4 sm:p-5"
         >
@@ -461,7 +459,6 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
 
             {orderedRoutines.length === 0 ? (
               <div
-                data-edge-recede=""
                 data-stagger={routineStartStaggerIdx}
                 className="wb-surface wb-stagger-card rounded-2xl p-8 text-center"
               >
@@ -469,7 +466,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                   No scheduled routines yet
                 </p>
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  Combine any routine modules—including Gratitude Capture, Voice Panic Anchor, and custom Reset Duration—into a daily sequence.
+                  Combine any routine modules, including Gratitude Capture, Voice Panic Anchor, and custom Reset Duration, into a daily sequence.
                 </p>
                 <button
                   type="button"
@@ -505,7 +502,6 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                   return (
                     <article
                       key={routine.id}
-                      data-edge-recede=""
                       data-prioritized={isPrioritized ? 'true' : 'false'}
                       data-stagger={staggerActive && staggerSlot < 4 ? staggerSlot : undefined}
                       className={`wb-surface wb-routine-card rounded-2xl p-5 ${
@@ -522,7 +518,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                     >
                       {isPrioritized && latestEntry && (
                         <div
-                          className="mb-3 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                          className="mb-3 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold"
                           style={{
                             backgroundColor: highlightColor.bg,
                             color: highlightColor.fg,
@@ -663,7 +659,6 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
             {/* Native Gratitude Capture Inline Routine Module (Tailored for Low-Energy Unpleasant & always manually accessible) */}
             <article
               aria-labelledby="inline-gratitude-heading"
-              data-edge-recede=""
               className="wb-surface wb-routine-card rounded-2xl p-5"
               style={
                 contextualMode === 'low-unpleasant'
@@ -702,7 +697,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
 
               <p className="wb-prose mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
                 {contextualMode === 'low-unpleasant'
-                  ? 'Keep it effortless: name one tiny comfort, soft moment, or quiet relief that supported you today—even a warm drink or sitting down.'
+                  ? 'Keep it effortless: name one tiny comfort, soft moment, or quiet relief that supported you today, even a warm drink or sitting down.'
                   : 'Capture one concrete person, anchor, or small win in a single sentence directly inside Routines.'}
               </p>
 
@@ -786,7 +781,6 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                 return (
                   <div
                     key={protocol.id}
-                    data-edge-recede=""
                     className="p-4 sm:p-5 first:rounded-t-2xl last:rounded-b-2xl transition-colors"
                     style={rowAccentBg ? { backgroundColor: rowAccentBg } : undefined}
                   >
