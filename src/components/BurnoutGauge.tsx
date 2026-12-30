@@ -78,21 +78,26 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
     const safeRestingHr = Number.isFinite(analytics.avgRestingHr) ? analytics.avgRestingHr : 0;
     const safeLowEnergyDays = Number.isFinite(analytics.lowEnergyDays) ? analytics.lowEnergyDays : 0;
 
-    const hasBio = analytics.hasBiometricData;
+    const hasSleep = analytics.hasSleepData;
+    const hasHr = analytics.hasHrData;
+    const sleepLabel = hasSleep ? `${safeSleepHours.toFixed(1)}h` : heartRatePaused ? 'No sync' : 'Paused';
     const biometricSummary =
       preview === 'live'
         ? {
-            sleep: hasBio ? `${safeSleepHours.toFixed(1)}h` : '—',
-            rhr: !hasBio
-              ? '—'
-              : heartRatePaused
-                ? `${safeRestingHr} bpm (Saved)`
-                : `${safeRestingHr} bpm`,
-            rhrShort: hasBio ? `${safeRestingHr} bpm` : '—',
+            sleep: analytics.hasSleepData
+              ? `${safeSleepHours.toFixed(1)}h`
+              : analytics.hasBiometricData || heartRatePaused
+                ? 'Paused'
+                : '—',
+            rhr: !hasHr
+              ? 'Paused / —'
+              : `${safeRestingHr} bpm`,
+            rhrShort: hasHr ? `${safeRestingHr} bpm` : analytics.hasBiometricData ? 'Paused' : '—',
             lowEnergy: `${safeLowEnergyDays}d`,
-            ariaSuffix: hasBio
-              ? `Average sleep ${safeSleepHours.toFixed(1)} hours, resting heart rate ${safeRestingHr} beats per minute, ${safeLowEnergyDays} low-energy days.`
-              : `No biometric telemetry synced yet, ${safeLowEnergyDays} low-energy days.`,
+            ariaSuffix:
+              hasSleep || hasHr
+                ? `${hasSleep ? `Average sleep ${safeSleepHours.toFixed(1)} hours` : 'Sleep paused'}, ${hasHr ? `resting heart rate ${safeRestingHr} beats per minute` : 'heart rate paused'}, ${safeLowEnergyDays} low-energy days.`
+                : `No active biometric telemetry synced yet, ${safeLowEnergyDays} low-energy days.`,
           }
         : preview === 'balanced'
           ? {
@@ -118,20 +123,32 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 ariaSuffix: 'Zone benchmark: 6.2 hours or less sleep, 70 bpm or higher resting heart rate.',
               };
 
-    const safeLiveScore = Number.isFinite(analytics.burnoutScore)
-      ? Math.max(0, Math.min(100, Math.round(analytics.burnoutScore)))
-      : 0;
-    const displayScore =
+    const isUncalibrated =
+      preview === 'live' &&
+      (analytics.burnoutScore === null || !Number.isFinite(analytics.burnoutScore));
+    const safeLiveScore =
+      analytics.burnoutScore !== null && Number.isFinite(analytics.burnoutScore)
+        ? Math.max(0, Math.min(100, Math.round(analytics.burnoutScore)))
+        : 0;
+    const displayScore: number | null =
       preview === 'live'
-        ? safeLiveScore
+        ? isUncalibrated
+          ? null
+          : safeLiveScore
         : preview === 'balanced'
           ? 24
           : preview === 'strained'
             ? 52
             : 81;
 
-    const displayZone: 'Balanced' | 'Strained' | 'Burnout Risk' =
-      displayScore <= 35 ? 'Balanced' : displayScore <= 65 ? 'Strained' : 'Burnout Risk';
+    const displayZone: 'Balanced' | 'Strained' | 'Burnout Risk' | 'Uncalibrated' =
+      displayScore === null
+        ? 'Uncalibrated'
+        : displayScore <= 35
+          ? 'Balanced'
+          : displayScore <= 65
+            ? 'Strained'
+            : 'Burnout Risk';
 
     const displayGuidance =
       preview === 'live'
@@ -143,26 +160,35 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             : 'Previewing Burnout Risk zone (66–100): Sustained sympathetic load across multiple days. Reduce non-essential commitments and use 4-7-8 Breathing or Voice Panic Anchor inside Routines.';
 
     const zonePalette =
-      displayZone === 'Balanced'
+      displayZone === 'Uncalibrated'
         ? {
-            fg: 'var(--q-green-fg)',
-            bg: 'var(--q-green-bg)',
-            border: 'var(--q-green-border)',
+            fg: 'var(--q-balanced-fg)',
+            bg: 'var(--q-balanced-bg)',
+            border: 'var(--q-balanced-border)',
           }
-        : displayZone === 'Strained'
+        : displayZone === 'Balanced'
           ? {
-              fg: 'var(--q-yellow-fg)',
-              bg: 'var(--q-yellow-bg)',
-              border: 'var(--q-yellow-border)',
+              fg: 'var(--q-green-fg)',
+              bg: 'var(--q-green-bg)',
+              border: 'var(--q-green-border)',
             }
-          : {
-              fg: 'var(--q-red-fg)',
-              bg: 'var(--q-red-bg)',
-              border: 'var(--q-red-border)',
-            };
+          : displayZone === 'Strained'
+            ? {
+                fg: 'var(--q-yellow-fg)',
+                bg: 'var(--q-yellow-bg)',
+                border: 'var(--q-yellow-border)',
+              }
+            : {
+                fg: 'var(--q-red-fg)',
+                bg: 'var(--q-red-bg)',
+                border: 'var(--q-red-border)',
+              };
 
-    const needleAngle = (Math.max(0, Math.min(100, displayScore)) / 100) * 180;
+    const needleAngle =
+      displayScore === null ? 0 : (Math.max(0, Math.min(100, displayScore)) / 100) * 180;
     const needleLen = GAUGE_RADIUS - 14;
+    const inactiveArcOpacity = a11y.highContrast ? 0.88 : 0.74;
+    void sleepLabel;
 
     return (
       <section
@@ -176,15 +202,13 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--bio-mint)]" aria-hidden="true" />
                 <span>Pattern Insight</span>
                 <span aria-hidden="true">·</span>
-                <span>
-                  {isPlain ? 'Energy & Stress' : 'Autonomic Load'}
-                </span>
+                <span>{isPlain ? 'Stress & Recovery' : 'Autonomic Load'}</span>
               </div>
               <h2
                 id="burnout-gauge-heading"
                 className="wb-m3-headline mt-1 text-[18px] text-[var(--ink-primary)] sm:text-[19px]"
               >
-                {isPlain ? 'Energy Reserve Gauge' : 'Burnout Resilience Gauge'}
+                {isPlain ? 'Stress & Strain Gauge' : 'Autonomic Strain Gauge'}
               </h2>
             </div>
 
@@ -192,7 +216,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             <div
               className="grid w-full grid-cols-2 items-center gap-1 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1 min-[380px]:grid-cols-4 min-[380px]:rounded-full sm:flex sm:w-auto sm:flex-wrap"
               role="group"
-              aria-label="Preview resilience zones"
+              aria-label="Preview strain zones"
             >
               {PREVIEW_OPTIONS.map((opt) => {
                 const active = preview === opt.id;
@@ -233,7 +257,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             >
               <span>
                 {isPlain ? 'Heart Rate & Heart Rhythm' : 'Heart Rate & HRV'} sensor paused in
-                Devices Settings · Showing saved history
+                Devices Settings · Excluded from strain score
               </span>
               {onOpenWearableSettings && (
                 <ExpressiveButton
@@ -254,33 +278,37 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               viewBox="0 0 280 158"
               className="w-full max-w-[280px] overflow-visible"
               role="img"
-              aria-label={`Burnout resilience score ${displayScore} out of 100 in the ${displayZone} zone${preview !== 'live' ? ' preview' : ''}. ${biometricSummary.ariaSuffix}`}
+              aria-label={
+                displayScore === null
+                  ? `Stress and strain index uncalibrated. ${biometricSummary.ariaSuffix}`
+                  : `Stress and strain score ${displayScore} out of 100 in the ${displayZone} zone${preview !== 'live' ? ' preview' : ''}. ${biometricSummary.ariaSuffix}`
+              }
             >
               <path
                 d={ARC_BALANCED}
                 fill="none"
                 stroke="var(--q-green-solid)"
-                strokeWidth="12"
+                strokeWidth={displayZone === 'Balanced' ? '14' : '10'}
                 strokeLinecap="round"
-                opacity={displayZone === 'Balanced' ? 1 : 0.32}
+                opacity={displayZone === 'Balanced' ? 1 : inactiveArcOpacity}
               />
               <path
                 d={ARC_STRAINED}
                 fill="none"
                 stroke="var(--q-yellow-solid)"
-                strokeWidth="12"
+                strokeWidth={displayZone === 'Strained' ? '14' : '10'}
                 strokeLinecap={a11y.patternAssist ? 'butt' : 'round'}
                 strokeDasharray={a11y.patternAssist ? '10 5' : undefined}
-                opacity={displayZone === 'Strained' ? 1 : 0.32}
+                opacity={displayZone === 'Strained' ? 1 : inactiveArcOpacity}
               />
               <path
                 d={ARC_RISK}
                 fill="none"
                 stroke="var(--q-red-solid)"
-                strokeWidth="12"
+                strokeWidth={displayZone === 'Burnout Risk' ? '14' : '10'}
                 strokeLinecap={a11y.patternAssist ? 'butt' : 'round'}
                 strokeDasharray={a11y.patternAssist ? '4 4' : undefined}
-                opacity={displayZone === 'Burnout Risk' ? 1 : 0.32}
+                opacity={displayZone === 'Burnout Risk' ? 1 : inactiveArcOpacity}
               />
 
               <g transform={`translate(${GAUGE_CX}, ${GAUGE_CY})`}>
@@ -306,6 +334,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                     stroke="var(--ink-primary)"
                     strokeWidth="2.75"
                     strokeLinecap="round"
+                    opacity={displayScore === null ? 0.45 : 1}
                   />
                 </m.g>
               </g>
@@ -314,7 +343,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               <text
                 x="14"
                 y="148"
-                fontSize="10"
+                fontSize="11"
                 fontWeight="600"
                 fill="var(--chart-axis)"
                 className="tabular-nums"
@@ -325,7 +354,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 x="140"
                 y="18"
                 textAnchor="middle"
-                fontSize="10"
+                fontSize="11"
                 fontWeight="600"
                 fill="var(--chart-axis)"
               >
@@ -335,7 +364,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 x="266"
                 y="148"
                 textAnchor="end"
-                fontSize="10"
+                fontSize="11"
                 fontWeight="600"
                 fill="var(--chart-axis)"
                 className="tabular-nums"
@@ -347,13 +376,13 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             <div className="-mt-1 flex flex-col items-center text-center" aria-live="polite">
               <div className="flex items-baseline justify-center gap-1">
                 <m.span
-                  key={`${preview}-${displayScore}`}
+                  key={`${preview}-${displayScore ?? 'uncal'}`}
                   initial={reduceMotion ? false : { opacity: 0.45, y: 6, scale: 0.92 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={spatialSpring}
                   className="wb-m3-metric inline-block text-[40px] text-[var(--ink-primary)] sm:text-[42px]"
                 >
-                  {displayScore}
+                  {displayScore ?? '—'}
                 </m.span>
                 <span className="wb-m3-label-strong text-sm text-[var(--ink-muted)] tabular-nums">
                   /100
@@ -378,11 +407,13 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               >
                 {displayZone}
                 {a11y.patternAssist &&
-                  (displayZone === 'Balanced'
-                    ? ' · Low Load'
-                    : displayZone === 'Strained'
-                      ? ' · Moderate'
-                      : ' · High Load')}
+                  (displayZone === 'Uncalibrated'
+                    ? ' · Pending'
+                    : displayZone === 'Balanced'
+                      ? ' · Low Load'
+                      : displayZone === 'Strained'
+                        ? ' · Moderate'
+                        : ' · High Load')}
                 {preview !== 'live' && ' · Preview'}
               </m.span>
             </div>
@@ -408,8 +439,8 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               <dt className="wb-m3-eyebrow leading-tight text-[var(--ink-muted)]">
                 <span>{isPlain ? 'Heart Rate' : 'Resting HR'}</span>
                 {preview === 'live' && heartRatePaused && (
-                  <span className="mt-0.5 block text-[9.5px] font-medium tracking-normal normal-case opacity-80">
-                    Saved
+                  <span className="mt-0.5 block text-[10px] font-medium tracking-normal normal-case text-[var(--ink-secondary)]">
+                    Paused
                   </span>
                 )}
               </dt>
@@ -448,6 +479,22 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
           >
             {displayGuidance}
           </m.p>
+
+          {preview === 'live' && displayScore !== null && (
+            <p className="mt-2 text-xs text-[var(--ink-muted)] tabular-nums">
+              Active drivers:{' '}
+              {[
+                hasSleep ? `Sleep ${safeSleepHours.toFixed(1)}h` : null,
+                hasHr ? `RHR ${safeRestingHr} bpm` : null,
+                analytics.hasMoodData && analytics.avgScore !== null
+                  ? `Mood ${analytics.avgScore.toFixed(1)}/5`
+                  : null,
+                `${safeLowEnergyDays} low-energy ${safeLowEnergyDays === 1 ? 'day' : 'days'}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
         </div>
 
         {/* Routine Action: Navigate to Routines (M3 Expressive Filled Pill -> Squircle) */}

@@ -185,6 +185,7 @@ export class SoothingAmbientEngine {
   private reverbBus: GainNode | null = null;
   private masterGain: GainNode | null = null;
   private airSource: AudioBufferSourceNode | null = null;
+  private activeScheduledSources = new Set<AudioScheduledSourceNode>();
 
   private schedulerTimer: number | null = null;
   private pauseTimer: number | null = null;
@@ -199,6 +200,31 @@ export class SoothingAmbientEngine {
   private volume01 = 0.45;
   private muted = false;
   private lastTargetGain = -1;
+
+  private stopScheduledSources(): void {
+    for (const node of Array.from(this.activeScheduledSources)) {
+      this.activeScheduledSources.delete(node);
+      try {
+        node.onended = null;
+        node.stop(0);
+      } catch {
+        // Ignore already-stopped source nodes
+      }
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore already-disconnected source nodes
+      }
+    }
+  }
+
+  private trackScheduledSource(node: AudioScheduledSourceNode, onFinish?: () => void): void {
+    this.activeScheduledSources.add(node);
+    node.onended = () => {
+      this.activeScheduledSources.delete(node);
+      onFinish?.();
+    };
+  }
 
   /** Lazily initialize the Web Audio graph inside a user-gesture or playback call */
   private ensureGraph(): AudioContext | null {
@@ -264,6 +290,18 @@ export class SoothingAmbientEngine {
       warmFilter.connect(compressor);
       compressor.connect(masterGain);
       masterGain.connect(ctx.destination);
+
+      ctx.onstatechange = () => {
+        if (this.isDisposed || this.ctx !== ctx) return;
+        const st = ctx.state as string;
+        if ((st === 'suspended' || st === 'interrupted' || st === 'closed') && this.isPlaying) {
+          this.isPlaying = false;
+          if (this.schedulerTimer !== null) {
+            window.clearInterval(this.schedulerTimer);
+            this.schedulerTimer = null;
+          }
+        }
+      };
 
       this.ctx = ctx;
       this.dryBus = dryBus;
@@ -339,7 +377,7 @@ export class SoothingAmbientEngine {
       env.connect(wet);
     }
 
-    oscA.onended = () => {
+    const cleanupPad = () => {
       try {
         oscA.disconnect();
         oscB.disconnect();
@@ -352,6 +390,8 @@ export class SoothingAmbientEngine {
         // Ignore already-disconnected audio nodes
       }
     };
+    this.trackScheduledSource(oscA, cleanupPad);
+    this.trackScheduledSource(oscB);
 
     oscA.start(startTime);
     oscB.start(startTime);
@@ -435,7 +475,7 @@ export class SoothingAmbientEngine {
     drySend.connect(dry);
     wetSend.connect(wet);
 
-    fundamental.onended = () => {
+    const cleanupPiano = () => {
       try {
         fundamental.disconnect();
         overtone2.disconnect();
@@ -452,6 +492,9 @@ export class SoothingAmbientEngine {
         // Ignore already-disconnected audio nodes
       }
     };
+    this.trackScheduledSource(fundamental, cleanupPiano);
+    this.trackScheduledSource(overtone2);
+    this.trackScheduledSource(overtone3);
 
     fundamental.start(startTime);
     overtone2.start(startTime);
@@ -555,12 +598,12 @@ export class SoothingAmbientEngine {
       }
     }
 
-    // If paused or superseded while awaiting ctx.resume(), suspend cleanly and do not flag unlock required
+    // If paused or superseded while awaiting ctx.resume(), suspend cleanly and return false unless active elsewhere
     if (this.opSeq !== seq || !this.desiredPlaying) {
       if (!this.isDisposed && !this.desiredPlaying && this.ctx === ctx && (ctx.state as string) === 'running') {
         void ctx.suspend().catch(() => {});
       }
-      return true;
+      return Boolean(this.desiredPlaying && this.isPlaying);
     }
 
     // Guard against stopAndDispose() or autoplay denial while ctx.resume() was pending
@@ -572,6 +615,7 @@ export class SoothingAmbientEngine {
     const targetGain = perceptualGain(this.volume01, this.muted);
 
     if (!this.isPlaying) {
+      this.stopScheduledSources();
       this.isPlaying = true;
       this.nextBarTime = now + 0.05;
       this.runScheduler();
@@ -596,7 +640,7 @@ export class SoothingAmbientEngine {
     this.rampMasterGain(this.ctx, this.masterGain, target, 0.22);
   }
 
-  /** Gently fade out (~550ms) and suspend AudioContext to conserve CPU/battery */
+  /** Gently fade out (~550ms), stop scheduled oscillators, and suspend AudioContext to conserve CPU/battery */
   public pause(): void {
     this.opSeq += 1;
     this.desiredPlaying = false;
@@ -605,7 +649,10 @@ export class SoothingAmbientEngine {
       window.clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.masterGain) {
+      this.stopScheduledSources();
+      return;
+    }
 
     const ctx = this.ctx;
     this.rampMasterGain(ctx, this.masterGain, 0.0001, FADE_OUT_SEC);
@@ -613,8 +660,11 @@ export class SoothingAmbientEngine {
     if (this.pauseTimer !== null) window.clearTimeout(this.pauseTimer);
     this.pauseTimer = window.setTimeout(() => {
       this.pauseTimer = null;
-      if (!this.desiredPlaying && !this.isPlaying && this.ctx === ctx && ctx.state === 'running') {
-        void ctx.suspend().catch(() => {});
+      if (!this.desiredPlaying && !this.isPlaying) {
+        this.stopScheduledSources();
+        if (this.ctx === ctx && ctx.state === 'running') {
+          void ctx.suspend().catch(() => {});
+        }
       }
     }, Math.round((FADE_OUT_SEC + 0.08) * 1000));
   }
@@ -646,10 +696,15 @@ export class SoothingAmbientEngine {
     this.masterGain = null;
     this.airSource = null;
 
-    if (!ctx) return;
+    if (!ctx) {
+      this.stopScheduledSources();
+      return;
+    }
 
     const finalizeClose = () => {
+      this.stopScheduledSources();
       try {
+        ctx.onstatechange = null;
         airSource?.stop();
       } catch {
         // Already stopped

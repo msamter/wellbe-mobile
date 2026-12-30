@@ -123,16 +123,20 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
     const copied = await safeCopyText(text);
     if (copied) {
       setCopiedContext(true);
-      onAnnounce('Feedback email and app diagnostics copied to clipboard.');
-      onNotify?.('Report context copied', `Ready to paste into an email to ${FEEDBACK_EMAIL}`);
+      if (onNotify) {
+        onNotify('Report context copied', `Ready to paste into an email to ${FEEDBACK_EMAIL}`);
+      } else {
+        onAnnounce('Feedback email and app diagnostics copied to clipboard.');
+      }
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {
         setCopiedContext(false);
         copyTimerRef.current = null;
       }, 2500);
+    } else if (onNotify) {
+      onNotify('Clipboard unavailable', `Send feedback directly to ${FEEDBACK_EMAIL}`);
     } else {
       onAnnounce(`Clipboard unavailable. Contact ${FEEDBACK_EMAIL}.`);
-      onNotify?.('Clipboard unavailable', `Send feedback directly to ${FEEDBACK_EMAIL}`);
     }
   };
 
@@ -166,7 +170,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
         <a
           href="tel:988"
           data-no-drag-scroll="true"
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 text-xs font-semibold text-[var(--brand-accent-text)] transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-2 text-center text-xs font-semibold leading-snug text-[var(--brand-accent-text)] transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
         >
           <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Call 988 (24/7)</span>
@@ -175,7 +179,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
           type="button"
           data-no-drag-scroll="true"
           onClick={() => scrollToTarget('nami')}
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-center text-xs font-semibold leading-snug text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
         >
           <HeartHandshake
             className="h-3.5 w-3.5 shrink-0 text-[var(--brand-accent-text)]"
@@ -187,7 +191,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
           type="button"
           data-no-drag-scroll="true"
           onClick={() => scrollToTarget('feedback')}
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-center text-xs font-semibold leading-snug text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
         >
           <Bug className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
           <span>Send Feedback</span>

@@ -284,16 +284,19 @@ export const ExpressiveTabSkeleton: React.FC<{
     <div
       role="status"
       aria-live="polite"
-      aria-label={`Loading ${variant} view`}
-      className="space-y-4 pb-[104px] sm:pb-[112px]"
+      aria-atomic="true"
+      className="space-y-4 pb-[var(--page-bottom-clearance)]"
     >
+      <span className="sr-only">{`Loading ${variant} view`}</span>
       {/* Editorial Section Header Row with Morphing Shape Indicator */}
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="flex flex-1 flex-col gap-2">
           <ExpressiveSkeletonBone width={132} height={24} borderRadius={m3Shapes.medium} />
           <ExpressiveSkeletonBone width={210} height={12} />
         </div>
-        <ExpressiveMorphLoader size={38} label={`Loading ${variant}`} />
+        <div aria-hidden="true">
+          <ExpressiveMorphLoader size={38} label={`Loading ${variant}`} />
+        </div>
       </div>
 
       {variant === 'coach' ? (

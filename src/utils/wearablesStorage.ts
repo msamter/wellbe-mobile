@@ -1,3 +1,5 @@
+import { safeReadStorage, safeWriteStorage } from './storage';
+
 export type WearableDeviceId = 'pixel_watch' | 'apple_watch' | 'oura_ring' | 'garmin_venu';
 export type SyncFrequency = 'realtime' | '30m' | 'hourly' | 'manual';
 export type HapticStrength = 'gentle' | 'balanced' | 'off';
@@ -224,24 +226,13 @@ export function sanitizeWearablesState(raw: unknown): WearableSettingsState {
 }
 
 export function readWearablesState(): WearableSettingsState {
-  if (typeof window === 'undefined') {
-    return sanitizeWearablesState(null);
-  }
-  try {
-    const raw = window.localStorage.getItem(WEARABLES_STORAGE_KEY);
-    if (!raw) return sanitizeWearablesState(null);
-    return sanitizeWearablesState(JSON.parse(raw));
-  } catch {
-    return sanitizeWearablesState(null);
-  }
+  return safeReadStorage(
+    WEARABLES_STORAGE_KEY,
+    (raw) => sanitizeWearablesState(raw),
+    () => sanitizeWearablesState(null)
+  );
 }
 
 export function writeWearablesState(state: WearableSettingsState): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    window.localStorage.setItem(WEARABLES_STORAGE_KEY, JSON.stringify(state));
-    return true;
-  } catch {
-    return false;
-  }
+  return safeWriteStorage(WEARABLES_STORAGE_KEY, state);
 }

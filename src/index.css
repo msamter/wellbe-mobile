@@ -62,9 +62,6 @@
   --accent-highlight: var(--palette-chartreuse);
   --accent-highlight-ink: var(--palette-near-black);
   --accent-highlight-border: rgba(26, 0, 77, 0.22);
-  --settings-tab-active-bg: var(--palette-electric-indigo);
-  --settings-tab-active-fg: var(--palette-near-white);
-  --settings-tab-active-border: var(--palette-electric-indigo);
   --brand-action-bg: var(--palette-electric-indigo);
   --brand-action-fg: var(--palette-near-white);
   --brand-accent-text: var(--palette-electric-indigo);
@@ -115,8 +112,8 @@
   --q-yellow-bg: #FBF4DF;
   --q-yellow-fg: #614407;
   --q-yellow-border: rgba(161, 115, 15, 0.34);
-  --q-yellow-solid: #B88312;
-  --q-yellow-ink: #1A1403;
+  --q-yellow-solid: #B58010;
+  --q-yellow-ink: #09001A;
 
   --q-green-bg: #E7F3EC;
   --q-green-fg: #174B33;
@@ -204,9 +201,6 @@
   --accent-highlight: var(--palette-chartreuse);
   --accent-highlight-ink: var(--palette-near-black);
   --accent-highlight-border: rgba(234, 255, 0, 0.4);
-  --settings-tab-active-bg: var(--palette-chartreuse);
-  --settings-tab-active-fg: var(--palette-near-black);
-  --settings-tab-active-border: var(--palette-chartreuse);
   --brand-action-bg: var(--palette-chartreuse);
   --brand-action-fg: var(--palette-near-black);
   --brand-accent-text: var(--palette-soft-lavender);
@@ -311,9 +305,6 @@ html[data-calm-mode="true"] {
   --accent-highlight: color-mix(in srgb, var(--palette-electric-indigo) 14%, var(--palette-near-white));
   --accent-highlight-ink: var(--palette-deep-plum);
   --accent-highlight-border: rgba(58, 0, 229, 0.26);
-  --settings-tab-active-bg: #3D3578;
-  --settings-tab-active-fg: var(--palette-near-white);
-  --settings-tab-active-border: #3D3578;
   --brand-action-bg: #3D3578;
   --brand-action-fg: var(--palette-near-white);
   --brand-accent-text: #3D3578;
@@ -364,9 +355,6 @@ html.dark[data-calm-mode="true"] {
   --accent-highlight: rgba(191, 178, 255, 0.22);
   --accent-highlight-ink: var(--palette-soft-lavender);
   --accent-highlight-border: rgba(191, 178, 255, 0.42);
-  --settings-tab-active-bg: var(--palette-soft-lavender);
-  --settings-tab-active-fg: var(--palette-deep-plum);
-  --settings-tab-active-border: var(--palette-soft-lavender);
   --brand-action-bg: var(--palette-soft-lavender);
   --brand-action-fg: var(--palette-near-black);
   --brand-accent-text: var(--palette-soft-lavender);
@@ -398,12 +386,20 @@ html.dark[data-calm-mode="true"] {
   --focus-ring: var(--palette-soft-lavender);
   --q-yellow-bg: rgba(186, 156, 92, 0.14);
   --q-yellow-fg: #ECDCAA;
+  --q-yellow-solid: #D2B263;
+  --q-yellow-ink: #1C1402;
   --q-green-bg: rgba(94, 148, 122, 0.14);
   --q-green-fg: #B3DEC8;
+  --q-green-solid: #74AD92;
+  --q-green-ink: #061D12;
   --q-blue-bg: rgba(108, 138, 172, 0.15);
   --q-blue-fg: #BED4EC;
+  --q-blue-solid: #86ACD0;
+  --q-blue-ink: #07182B;
   --q-red-bg: rgba(184, 112, 98, 0.15);
   --q-red-fg: #EBC0B7;
+  --q-red-solid: #CC8C80;
+  --q-red-ink: #240704;
 }
 
 html[data-calm-mode="true"] .wb-calm-stack {
@@ -442,9 +438,6 @@ html[data-calm-mode="true"][data-high-contrast="true"] {
   --accent-highlight: var(--palette-chartreuse);
   --accent-highlight-ink: var(--palette-near-black);
   --accent-highlight-border: var(--palette-near-black);
-  --settings-tab-active-bg: var(--palette-deep-plum);
-  --settings-tab-active-fg: var(--palette-near-white);
-  --settings-tab-active-border: var(--palette-near-black);
   --brand-action-bg: var(--palette-deep-plum);
   --brand-action-fg: var(--palette-near-white);
   --brand-accent-text: var(--palette-deep-plum);
@@ -514,7 +507,7 @@ html[data-calm-mode="true"][data-high-contrast="true"] {
   --q-balanced-border: #404742;
   --q-balanced-solid: #404742;
   --q-balanced-ink: var(--palette-near-white);
-  --chart-grid: rgba(9, 0, 26, 0.28);
+  --chart-grid: rgba(9, 0, 26, 0.65);
   --chart-axis: var(--palette-near-black);
 }
 
@@ -538,9 +531,6 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] {
   --accent-highlight: var(--palette-chartreuse);
   --accent-highlight-ink: var(--palette-near-black);
   --accent-highlight-border: var(--palette-chartreuse);
-  --settings-tab-active-bg: var(--palette-chartreuse);
-  --settings-tab-active-fg: var(--palette-near-black);
-  --settings-tab-active-border: var(--palette-near-white);
   --brand-action-bg: var(--palette-chartreuse);
   --brand-action-fg: var(--palette-near-black);
   --brand-accent-text: #E2DCFF;
@@ -611,7 +601,7 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] {
   --q-balanced-border: #B7B2CC;
   --q-balanced-solid: #B7B2CC;
   --q-balanced-ink: var(--palette-near-black);
-  --chart-grid: rgba(254, 254, 254, 0.3);
+  --chart-grid: rgba(254, 254, 254, 0.58);
   --chart-axis: var(--palette-near-white);
 }
 
@@ -627,9 +617,6 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] {
   --accent-highlight: var(--palette-soft-lavender);
   --accent-highlight-ink: var(--palette-near-black);
   --accent-highlight-border: var(--palette-near-white);
-  --settings-tab-active-bg: var(--palette-soft-lavender);
-  --settings-tab-active-fg: var(--palette-near-black);
-  --settings-tab-active-border: var(--palette-near-white);
   --brand-action-bg: var(--palette-soft-lavender);
   --brand-action-fg: var(--palette-near-black);
   --brand-accent-text: #E2DCFF;
@@ -697,7 +684,7 @@ html[data-reduce-transparency="true"] .liquid-glass-strong {
 html[data-reduce-transparency="true"] .wb-dock-tile-active {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  background: #EDEAF9 !important;
+  background: var(--accent-soft) !important;
   border: 1.5px solid var(--dock-active-border) !important;
   box-shadow: none !important;
 }
@@ -886,7 +873,7 @@ html[data-pattern-assist="true"] .wb-pattern-balanced {
 .wb-emotion-tile:focus-visible {
   outline: var(--focus-ring-width) solid var(--palette-deep-plum);
   outline-offset: 3px;
-  z-index: 25;
+  z-index: 10;
 }
 
 .dark .wb-emotion-tile:focus-visible,
@@ -2189,7 +2176,7 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] .wb-log-latest-spotl
 /* Quiet Info Toggle Button ([i] — 28px visual circle inside 32px hit area) */
 .wb-latest-emotion-info-btn {
   color: inherit;
-  opacity: 0.65;
+  opacity: 0.82;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -2349,7 +2336,7 @@ html.dark[data-calm-mode="true"][data-high-contrast="true"] .wb-latest-emotion-c
 }
 
 html[data-high-contrast="true"] .wb-latest-emotion-info-btn:not(:disabled) {
-  opacity: 0.9;
+  opacity: 1;
 }
 
 html[data-high-contrast="true"] .wb-latest-emotion-info-btn:hover:not(:disabled) .wb-latest-emotion-info-circle,
@@ -2523,7 +2510,18 @@ html[data-reduce-transparency="true"] .wb-emotion-tile-fill {
   height: clamp(18px, 2.25dvh, 22px);
 }
 
-@media (max-height: 540px) {
+@media (max-width: 479px) {
+  html[data-pattern-assist="true"] .wb-emotion-tile-sheet .wb-emotion-tile-label {
+    font-size: clamp(0.75rem, 3.15vw, 0.875rem);
+  }
+
+  html[data-pattern-assist="true"] .wb-emotion-tile-sheet .wb-emotion-tile-glyph svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@media (max-height: 620px) {
   .wb-emotion-matrix-sheet {
     height: auto;
     grid-template-rows: none;
@@ -2988,6 +2986,13 @@ html[data-reduce-motion="true"] .wb-emotion-tile-fill {
   container-name: capsule-dock;
 }
 
+html[data-keyboard-open="true"] .wb-capsule-dock-wrap {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  transform: translateY(110%) !important;
+}
+
 @media (min-width: 640px) {
   .wb-capsule-dock-wrap {
     max-width: 460px;
@@ -3157,7 +3162,7 @@ html.dark[data-high-contrast="true"] .wb-capsule-dock {
 }
 
 /* Reduce Transparency Mode: remove all blur/specular layers, solid #FEFEFE / #09001A + 1.5px border */
-html[data-reduce-transparency="true"] .wb-capsule-dock {
+html[data-reduce-transparency="true"]:not([data-high-contrast="true"]) .wb-capsule-dock {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: var(--palette-near-white) !important;
@@ -3165,9 +3170,9 @@ html[data-reduce-transparency="true"] .wb-capsule-dock {
   box-shadow: 0 6px 18px -8px rgba(9, 0, 26, 0.2) !important;
 }
 
-html.dark[data-reduce-transparency="true"] .wb-capsule-dock {
+html.dark[data-reduce-transparency="true"]:not([data-high-contrast="true"]) .wb-capsule-dock {
   background: var(--palette-near-black) !important;
-  border: 1.5px solid rgba(191, 178, 255, 0.45) !important;
+  border: 1.5px solid rgba(191, 178, 255, 0.68) !important;
   box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.65) !important;
 }
 
@@ -3175,12 +3180,12 @@ html[data-reduce-transparency="true"] .wb-capsule-active-pill {
   box-shadow: none !important;
 }
 
-html.dark[data-reduce-transparency="true"] .wb-capsule-active-pill {
+html.dark[data-reduce-transparency="true"]:not([data-high-contrast="true"]) .wb-capsule-active-pill {
   background: var(--palette-deep-plum) !important;
   border-color: var(--palette-soft-lavender) !important;
 }
 
-html.dark[data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"] {
+html.dark[data-reduce-transparency="true"]:not([data-high-contrast="true"]) .wb-capsule-tab[data-active="true"] {
   color: var(--palette-near-white) !important;
 }
 
@@ -3441,7 +3446,7 @@ html.dark[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsul
   }
 
   .wb-capsule-tab {
-    min-width: 44px;
+    min-width: 36px;
     min-height: 44px;
     height: 44px;
     padding: 0 2px;
@@ -4018,13 +4023,12 @@ main#main-content,
   overflow-anchor: none;
 }
 
-/* 20.4 Strip Browser Tap Flashes & Accidental Text Selection (Keep inputs & .select-text selectable) */
+/* 20.4 Strip Browser Tap Flashes & Accidental Text Selection (Keep resting card text selectable; body.is-drag-scrolling locks selection during active drag) */
 button,
 .wb-emotion-tile,
 .wb-capsule-dock,
 .wb-capsule-tab,
-.wb-capsule-plus-btn,
-.drag-scroll-surface {
+.wb-capsule-plus-btn {
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
@@ -4104,7 +4108,7 @@ html[data-reduce-motion="true"] .wb-log-row:hover .wb-log-row-glyph {
 .wb-pane-toggle-row,
 .wb-bento-header,
 .wb-dock-tile,
-.wb-settings-pane button {
+.wb-settings-pane button:not([data-motion-control="true"]) {
   transition:
     transform 90ms cubic-bezier(0.2, 0, 0, 1),
     background-color 140ms ease,
@@ -4117,7 +4121,7 @@ html[data-reduce-motion="true"] .wb-log-row:hover .wb-log-row-glyph {
 .wb-pane-toggle-row:active:not(:has(input:focus, textarea:focus, select:focus, button:active, a:active, [role="switch"]:active)),
 .wb-bento-header:active:not(:disabled),
 .wb-dock-tile:active:not(:disabled),
-.wb-settings-pane button:active:not(:disabled) {
+.wb-settings-pane button:not([data-motion-control="true"]):active:not(:disabled) {
   transform: scale(0.98);
 }
 
@@ -4264,7 +4268,7 @@ html[data-reduce-motion="true"] .wb-pane-item-card:active,
 html[data-reduce-motion="true"] .wb-pane-toggle-row:active,
 html[data-reduce-motion="true"] .wb-bento-header:active,
 html[data-reduce-motion="true"] .wb-dock-tile:active,
-html[data-reduce-motion="true"] .wb-settings-pane button:active {
+html[data-reduce-motion="true"] .wb-settings-pane button:not([data-motion-control="true"]):active {
   transform: none !important;
 }
 
@@ -4279,7 +4283,7 @@ html[data-reduce-motion="true"] .wb-settings-pane button:active {
   html:not([data-reduce-motion="false"]) .wb-pane-toggle-row:active,
   html:not([data-reduce-motion="false"]) .wb-bento-header:active,
   html:not([data-reduce-motion="false"]) .wb-dock-tile:active,
-  html:not([data-reduce-motion="false"]) .wb-settings-pane button:active {
+  html:not([data-reduce-motion="false"]) .wb-settings-pane button:not([data-motion-control="true"]):active {
     transform: none !important;
   }
 }
@@ -4391,6 +4395,27 @@ html[data-reduce-motion="true"] .wb-toast-banner[data-exiting="true"] {
   .wb-emotion-tile[data-selected="true"] {
     border: 2px solid Highlight !important;
     forced-color-adjust: auto;
+  }
+
+  .wb-emotion-tile:not([data-selected="true"]) {
+    border: 1px solid ButtonBorder !important;
+  }
+
+  .wb-latest-emotion-card {
+    border: 1.5px solid CanvasText !important;
+  }
+
+  .wb-capsule-tab:not([data-active="true"]):focus-visible {
+    border: 1px solid ButtonBorder !important;
+  }
+
+  [data-motion-control="true"] {
+    border: 1px solid ButtonBorder !important;
+  }
+
+  [data-motion-control="true"][aria-pressed="true"],
+  [data-motion-control="true"][aria-expanded="true"] {
+    border: 2px solid Highlight !important;
   }
 
   .wb-capsule-plus-btn {

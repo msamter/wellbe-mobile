@@ -43,6 +43,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
   const confirmDialogRef = useRef<HTMLDivElement | null>(null);
   const resetNoticeTimerRef = useRef<number | null>(null);
   const focusRafRef = useRef<number | null>(null);
+  const pointerDownOnResetBackdropRef = useRef(false);
 
   const isSectionExpanded = (key: AboutSectionKey) => openSectionId === key;
 
@@ -284,6 +285,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
                 ref={resetTriggerRef}
                 type="button"
                 data-no-drag-scroll="true"
+                aria-haspopup="dialog"
                 aria-expanded={confirmResetOpen}
                 onClick={() => setConfirmResetOpen(true)}
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-center text-xs font-semibold leading-snug transition-colors hover:bg-[var(--q-red-bg)]"
@@ -300,7 +302,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
 
             {resetDoneNotice && (
               <span
-                role="status"
+                aria-hidden="true"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--bio-mint)]"
               >
                 <FileText className="h-3.5 w-3.5 shrink-0" />
@@ -317,7 +319,15 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
           <div
             style={{ zIndex: 'calc(var(--z-modal) + 4)', backgroundColor: 'var(--scrim-bg)' }}
             className="fixed inset-0 flex items-center justify-center p-4"
-            onClick={handleCancelReset}
+            onPointerDown={(e) => {
+              pointerDownOnResetBackdropRef.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && pointerDownOnResetBackdropRef.current) {
+                handleCancelReset();
+              }
+              pointerDownOnResetBackdropRef.current = false;
+            }}
           >
             <div
               ref={confirmDialogRef}
@@ -338,12 +348,12 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
                   className="mt-0.5 h-4 w-4 shrink-0 text-[var(--q-red-fg)]"
                 />
                 <div className="min-w-0 flex-1">
-                  <p
+                  <h2
                     id="about-reset-confirm-title"
                     className="text-sm font-semibold text-[var(--q-red-fg)]"
                   >
                     Confirm Reset to Defaults?
-                  </p>
+                  </h2>
                   <p
                     id="about-reset-confirm-desc"
                     className="wb-prose mt-1.5 text-xs leading-relaxed text-[var(--ink-primary)]"

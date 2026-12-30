@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react';
 import {
   AlertCircle,
+  Check,
+  Copy,
   MessageSquare,
   RefreshCw,
   Send,
@@ -32,6 +34,7 @@ import {
   useEffectiveReduceMotion,
 } from '../context/AccessibilityContext';
 import { speakCalmFemaleVoice, stopCalmVoice } from '../utils/voiceover';
+import { safeCopyText } from '../utils/browser';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
 import {
   ExpressiveMorphLoader,
@@ -49,6 +52,7 @@ interface CoachTabProps {
   wearableSensors?: WearableSensors;
   pairedDeviceId?: WearableDeviceId | null;
   onAddMessage: (msg: CoachMessage) => void;
+  onRemoveMessage?: (id: string) => void;
   onClearChat: () => void;
   onLaunchProtocol: (protocol: ResetProtocol) => void;
   onOpenTherapistSummary: () => void;
@@ -75,17 +79,172 @@ const PROMPT_SETS: string[][] = [
 const BREATHING_PROTOCOL = RESET_PROTOCOLS[0];
 const GROUNDING_PROTOCOL = RESET_PROTOCOLS[2];
 
+function extractProtocolSuggestions(content: string): ResetProtocol[] {
+  const lower = content.toLowerCase();
+  const matched: ResetProtocol[] = [];
+  const pushType = (type: ResetProtocol['type']) => {
+    if (matched.length >= 2) return;
+    const found = RESET_PROTOCOLS.find((p) => p.type === type);
+    if (found && !matched.some((m) => m.id === found.id)) {
+      matched.push(found);
+    }
+  };
+
+  if (/\b(4-7-8|calm breathing|coherent breath|exhale|paced breath)\b/.test(lower)) {
+    pushType('breathing');
+  }
+  if (/\b(5-4-3-2-1|grounding|sensory scan|mindful grounding)\b/.test(lower)) {
+    pushType('grounding');
+  }
+  if (/\b(shoulder|jaw|pmr|progressive muscle|neck release|stretch)\b/.test(lower)) {
+    pushType('stretch');
+  }
+  if (/\b(savoring|positive savoring|linger|joy)\b/.test(lower)) {
+    pushType('savoring');
+  }
+  if (/\b(three good moments|gratitude|appreciat)\b/.test(lower)) {
+    pushType('gratitude');
+  }
+  return matched;
+}
+
+interface CoachContextSummaryPayload {
+  rangeLabel: string;
+  totalLogged: number;
+  avgScore: number | null;
+  avgState: string;
+  streakDays: number;
+  burnoutScore: number | null;
+  burnoutZone: string;
+  avgSleepHours: number | null;
+  avgHrv: number | null;
+  avgRestingHr: number | null;
+  topDriver: string;
+  recentEntries: Array<{
+    date: string;
+    emotion: string;
+    score: number;
+  }>;
+}
+
+function buildOfflineCoachFallback(
+  prompt: string,
+  summary: CoachContextSummaryPayload,
+  errorReason: string
+): { content: string; citations: string[] } {
+  const lower = prompt.toLowerCase();
+  const citations: string[] = [];
+  const lines: string[] = [
+    `Live Coach unavailable (${errorReason}). Here is an offline reflection grounded in your local data:`,
+  ];
+
+  if (summary.totalLogged > 0 && summary.avgScore !== null) {
+    citations.push(`${summary.totalLogged} mood logs (${summary.avgScore.toFixed(1)}/5)`);
+    const latest = summary.recentEntries[0];
+    lines.push(
+      `• Recent mood pattern: Across ${summary.totalLogged} recent check-ins, mood averaged ${summary.avgScore.toFixed(1)}/5 (${summary.avgState})${
+        latest ? `, most recently logging ${latest.emotion}` : ''
+      }.`
+    );
+  } else {
+    lines.push(
+      '• Check-in baseline: Log a quick RULER tile whenever you have a moment to calibrate personalized mood reflections.'
+    );
+  }
+
+  if (summary.avgSleepHours !== null || summary.avgHrv !== null) {
+    const bioParts: string[] = [];
+    if (summary.avgSleepHours !== null) {
+      bioParts.push(`sleep ~${summary.avgSleepHours.toFixed(1)}h`);
+    }
+    if (summary.avgHrv !== null) {
+      bioParts.push(`HRV ~${summary.avgHrv} ms`);
+    }
+    if (summary.avgRestingHr !== null) {
+      bioParts.push(`resting HR ~${summary.avgRestingHr} bpm`);
+    }
+    citations.push(bioParts.join(' · '));
+    lines.push(
+      `• Recovery cues: Biometric baseline shows ${bioParts.join(', ')}${
+        summary.burnoutScore !== null ? ` (${summary.burnoutZone} strain index: ${summary.burnoutScore}/100)` : ''
+      }.`
+    );
+  }
+
+  if (/sleep|night|tired|hr|wind-down/.test(lower)) {
+    lines.push(
+      '• Gentle step: Try a 2-minute 4-7-8 Calm Breathing cycle tonight to lengthen your exhale and soften evening autonomic arousal.'
+    );
+  } else if (/shoulder|jaw|tension|body|stretch/.test(lower)) {
+    lines.push(
+      '• Gentle step: Try Shoulder & Jaw Release or a brief Mindful Grounding Scan to notice where tension softens on the exhale.'
+    );
+  } else if (/mixed|label|emotion/.test(lower)) {
+    lines.push(
+      '• Gentle step: Name energy (high vs. low) before pleasantness, then run a 5-4-3-2-1 Grounding check to anchor in present sensations.'
+    );
+  } else {
+    lines.push(
+      `• Helpful anchor: Your top logged driver is ${summary.topDriver}. Consider pairing today with a 2-minute 4-7-8 Calm Breathing or Mindful Grounding Scan reset.`
+    );
+  }
+
+  return { content: lines.join('\n\n'), citations };
+}
+
 interface CoachMessageRowProps {
   msg: CoachMessage;
   isSpeaking: boolean;
+  isSending: boolean;
   reduceMotion?: boolean;
   calmMode?: boolean;
   onToggleSpeak: (msg: CoachMessage) => void;
+  onLaunchProtocol: (protocol: ResetProtocol) => void;
+  onRetry?: (prompt: string, errorMsgId: string) => void;
 }
 
 const CoachMessageRow: React.FC<CoachMessageRowProps> = React.memo(
-  ({ msg, isSpeaking, reduceMotion = false, calmMode = false, onToggleSpeak }) => {
+  ({
+    msg,
+    isSpeaking,
+    isSending,
+    reduceMotion = false,
+    calmMode = false,
+    onToggleSpeak,
+    onLaunchProtocol,
+    onRetry,
+  }) => {
     const isUser = msg.role === 'user';
+    const [copied, setCopied] = useState(false);
+    const copyTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+      };
+    }, []);
+
+    const handleCopy = async () => {
+      const ok = await safeCopyText(msg.content);
+      if (ok) {
+        setCopied(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      }
+    };
+
+    const suggestedProtocols = useMemo(
+      () => (isUser ? [] : extractProtocolSuggestions(msg.content)),
+      [isUser, msg.content]
+    );
+
     const entranceTransition = getM3Spring('defaultSpatial', {
       reduceMotion,
       calmMode,
@@ -120,42 +279,91 @@ const CoachMessageRow: React.FC<CoachMessageRowProps> = React.memo(
           }
         >
           {!isUser && (
-            <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold opacity-90">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold opacity-95">
               <div className="flex items-center gap-1.5">
                 {msg.isError ? (
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 ) : (
                   <Sparkles className="h-3 w-3 shrink-0 text-[var(--bio-mint)]" />
                 )}
-                <span>{msg.isError ? 'Coach Connection Notice' : 'AI Coach'}</span>
+                <span>{msg.isError ? 'Offline Snapshot · Connection Notice' : 'AI Coach'}</span>
               </div>
               {!msg.isError && (
-                <button
-                  type="button"
-                  data-no-drag-scroll="true"
-                  onClick={() => onToggleSpeak(msg)}
-                  aria-pressed={isSpeaking}
-                  aria-label={isSpeaking ? 'Stop voiceover' : 'Listen with gentle voice'}
-                  className="-my-2.5 inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
-                >
-                  {isSpeaking ? (
-                    <>
-                      <VolumeX className="h-3 w-3 text-[var(--bio-mint)]" />
-                      <span>Stop</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="h-3 w-3" />
-                      <span>Listen</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-no-drag-scroll="true"
+                    onClick={handleCopy}
+                    aria-label={copied ? 'Copied coach reply' : 'Copy coach reply'}
+                    className="-my-2.5 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="h-3 w-3 text-[var(--accent-primary)]" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    data-no-drag-scroll="true"
+                    onClick={() => onToggleSpeak(msg)}
+                    aria-pressed={isSpeaking}
+                    aria-label={isSpeaking ? 'Stop voiceover' : 'Listen with gentle voice'}
+                    className="-my-2.5 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                  >
+                    {isSpeaking ? (
+                      <>
+                        <VolumeX className="h-3 w-3 text-[var(--bio-mint)]" />
+                        <span>Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3 w-3" />
+                        <span>Listen</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               )}
             </div>
           )}
           <div className="wb-prose overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
             {msg.content}
           </div>
+          {!isUser && (suggestedProtocols.length > 0 || (msg.isError && msg.retryPrompt)) && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              {msg.isError && msg.retryPrompt && onRetry && (
+                <button
+                  type="button"
+                  data-no-drag-scroll="true"
+                  disabled={isSending}
+                  onClick={() => onRetry(msg.retryPrompt!, msg.id)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-current/30 bg-[var(--surface-card)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-60"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Retry Live Coach</span>
+                </button>
+              )}
+              {suggestedProtocols.map((proto) => (
+                <button
+                  key={proto.id}
+                  type="button"
+                  data-no-drag-scroll="true"
+                  onClick={() => onLaunchProtocol(proto)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-soft)]"
+                >
+                  <Wind className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Launch {proto.shortTitle || proto.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {msg.citations && msg.citations.length > 0 && (
             <p className="mt-2 break-words border-t border-[var(--border-hairline)] pt-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
               Grounded in: {msg.citations.join(' · ')}
@@ -250,10 +458,12 @@ const CoachTelemetrySidebar: React.FC<CoachTelemetrySidebarProps> = React.memo(
             </div>
             <div className="flex justify-between gap-2 py-2">
               <dt className="text-[var(--ink-muted)]">
-                {plainLanguage ? 'Energy reserve score' : 'Burnout index'}
+                {plainLanguage ? 'Stress & strain score' : 'Autonomic strain index'}
               </dt>
               <dd className="text-right font-mono-tabular font-semibold text-[var(--ink-primary)]">
-                {analytics.burnoutScore}/100 · {analytics.burnoutZone}
+                {analytics.burnoutScore !== null
+                  ? `${analytics.burnoutScore}/100 · ${analytics.burnoutZone}`
+                  : 'Uncalibrated'}
               </dd>
             </div>
             <div className="flex justify-between gap-2 py-2">
@@ -364,9 +574,14 @@ const CoachComposerForm: React.FC<CoachComposerFormProps> = React.memo(
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onFocus={handleFocus}
-          disabled={isSending}
-          placeholder="Ask about moods, sleep, or a quick reset..."
-          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+          readOnly={isSending}
+          aria-busy={isSending || undefined}
+          placeholder={
+            isSending ? 'Coach is drafting a reflection…' : 'Ask about moods, sleep, or a quick reset...'
+          }
+          className={`min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] ${
+            isSending ? 'opacity-75' : ''
+          }`}
         />
         <ExpressiveButton
           type="submit"
@@ -395,6 +610,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     wearableSensors,
     pairedDeviceId,
     onAddMessage,
+    onRemoveMessage,
     onClearChat,
     onLaunchProtocol,
     onOpenTherapistSummary,
@@ -417,10 +633,12 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       if (!isActive && lastAnalyticsRef.current) {
         return lastAnalyticsRef.current;
       }
-      const next = computeAnalytics(entries, biometrics, 7, todayDateKey);
+      const next = computeAnalytics(entries, biometrics, 7, todayDateKey, {
+        sensors: activeSensors,
+      });
       lastAnalyticsRef.current = next;
       return next;
-    }, [isActive, entries, biometrics, todayDateKey]);
+    }, [isActive, entries, biometrics, todayDateKey, activeSensors]);
 
     const coachA11y = useAccessibility();
     const appEffectiveReduceMotion = useEffectiveReduceMotion();
@@ -437,6 +655,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     const msgSeqRef = useRef(0);
     const [mobileView, setMobileView] = useState<'chat' | 'context'>('chat');
     const scrollRef = useRef<HTMLDivElement>(null);
+    const quickChipsRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
     const requestGenRef = useRef(0);
     const latestSendStateRef = useRef({
@@ -448,6 +667,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       activeSensors,
       pairedDeviceId,
       onAddMessage,
+      onRemoveMessage,
     });
     latestSendStateRef.current = {
       messages,
@@ -458,8 +678,10 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       activeSensors,
       pairedDeviceId,
       onAddMessage,
+      onRemoveMessage,
     };
     useDragToScroll(scrollRef, { axis: 'y' });
+    useDragToScroll(quickChipsRef, { axis: 'x' });
 
     useEffect(() => {
       if (!isActive && speakingMsgIdRef.current !== null) {
@@ -549,13 +771,23 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       setTtsNotice(null);
       setIsSending(false);
       onClearChat();
+      window.requestAnimationFrame(() => {
+        const inputEl = document.getElementById('coach-composer-input');
+        if (inputEl instanceof HTMLElement && !inputEl.closest('[hidden], [inert]')) {
+          inputEl.focus({ preventScroll: true });
+        }
+      });
     };
 
-    const sendPrompt = useCallback(async (text: string) => {
+    const sendPrompt = useCallback(async (text: string, retryErrorId?: string) => {
       const trimmed = text.trim();
       const snap = latestSendStateRef.current;
       if (!trimmed || sendingRef.current) return;
       sendingRef.current = true;
+
+      if (retryErrorId) {
+        snap.onRemoveMessage?.(retryErrorId);
+      }
 
       setMobileView('chat');
       requestGenRef.current += 1;
@@ -564,16 +796,26 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
+      const cleanHistory = snap.messages.filter((m) => !m.isError && m.id !== retryErrorId);
+      const lastClean = cleanHistory[cleanHistory.length - 1];
+      const shouldAppendUserMsg = !(
+        retryErrorId &&
+        lastClean?.role === 'user' &&
+        lastClean.content === trimmed
+      );
+
       const userMsg: CoachMessage = {
         id: `user-${Date.now()}-${++msgSeqRef.current}`,
         role: 'user',
         content: trimmed,
         timestamp: new Date().toISOString(),
       };
-      snap.onAddMessage(userMsg);
+      if (shouldAppendUserMsg) {
+        snap.onAddMessage(userMsg);
+      }
       setIsSending(true);
 
-      const historyPayload = [...snap.messages.filter((m) => !m.isError), userMsg]
+      const historyPayload = (shouldAppendUserMsg ? [...cleanHistory, userMsg] : cleanHistory)
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.content }));
 
@@ -592,7 +834,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
 
       const contextSummary = {
         rangeLabel: curAnalytics.rangeLabel,
-        totalLogged: curAnalytics.totalLoggedAllTime,
+        totalLogged: curAnalytics.totalLoggedInRange,
         avgScore: curAnalytics.avgScore,
         avgState: curAnalytics.avgStateLabel,
         streakDays: curAnalytics.activeStreak,
@@ -635,14 +877,18 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
           data = {};
         }
         if (requestGenRef.current !== myGen) return;
-        if (!res.ok || typeof data.reply !== 'string') {
-          throw new Error(data?.error || `Request failed with status ${res.status}`);
+        const cleanReply = typeof data.reply === 'string' ? data.reply.trim() : '';
+        if (!res.ok || Boolean(data.error) || !cleanReply) {
+          throw new Error(
+            (typeof data.error === 'string' && data.error.trim()) ||
+              (res.ok ? 'Empty response from WELLBE+ Coach' : `Service returned status ${res.status}`)
+          );
         }
 
         latestSendStateRef.current.onAddMessage({
           id: `assistant-${Date.now()}-${++msgSeqRef.current}`,
           role: 'assistant',
-          content: data.reply,
+          content: cleanReply,
           timestamp: new Date().toISOString(),
           citations: data.citations,
         });
@@ -654,15 +900,18 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
           return;
         }
         const errorMessage =
-          err instanceof Error
-            ? err.message
-            : 'Unable to connect to WELLBE+ Coach right now.';
+          err instanceof Error && err.message.trim()
+            ? err.message.trim()
+            : 'Unable to reach live Coach service';
+        const fallback = buildOfflineCoachFallback(trimmed, contextSummary, errorMessage);
         latestSendStateRef.current.onAddMessage({
           id: `error-${Date.now()}-${++msgSeqRef.current}`,
           role: 'assistant',
-          content: errorMessage,
+          content: fallback.content,
+          citations: fallback.citations,
           timestamp: new Date().toISOString(),
           isError: true,
+          retryPrompt: trimmed,
         });
       } finally {
         if (requestGenRef.current === myGen) {
@@ -758,9 +1007,15 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
               {messages.length === 0 ? (
                 <div className="flex min-h-full flex-col py-1.5">
                   <div className="my-auto w-full">
-                    <div className="mx-auto max-w-md text-center">
+                    <div
+                      className={`mx-auto max-w-md ${
+                        coachA11y.readingComfort ? 'text-left' : 'text-center'
+                      }`}
+                    >
                       <div
-                        className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl"
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                          coachA11y.readingComfort ? '' : 'mx-auto'
+                        }`}
                         style={{
                           backgroundColor: 'var(--accent-soft)',
                           color: 'var(--accent-primary)',
@@ -771,7 +1026,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                       <h2 className="mt-2 text-lg font-semibold text-[var(--ink-primary)]">
                         What&apos;s on your mind?
                       </h2>
-                      <p className="wb-prose mx-auto mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
+                      <p className="wb-prose mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
                         Reflections are grounded directly in your local mood entries and{' '}
                         {pairedDeviceId === null ? 'wearable' : activeDeviceName} sleep, HRV, and
                         resting heart rate telemetry.
@@ -816,9 +1071,12 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                     key={msg.id}
                     msg={msg}
                     isSpeaking={speakingMsgId === msg.id}
+                    isSending={isSending}
                     reduceMotion={effectiveReduceMotion}
                     calmMode={settings.calmMode}
                     onToggleSpeak={handleToggleSpeakMessage}
+                    onLaunchProtocol={onLaunchProtocol}
+                    onRetry={(prompt, errId) => void sendPrompt(prompt, errId)}
                   />
                 ))
               )}
@@ -870,15 +1128,49 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
               <div
                 role="status"
                 aria-live="polite"
-                className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
+                className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-1 text-xs text-[var(--ink-secondary)]"
               >
-                <span>{ttsNotice}</span>
+                <span className="py-1">{ttsNotice}</span>
                 <button
                   type="button"
+                  data-no-drag-scroll="true"
                   onClick={() => setTtsNotice(null)}
-                  className="shrink-0 font-semibold text-[var(--ink-primary)] underline-offset-2 hover:underline"
+                  className="-mr-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg px-2.5 font-semibold text-[var(--ink-primary)] underline-offset-2 hover:bg-[var(--surface-hover)] hover:underline"
                 >
                   Dismiss
+                </button>
+              </div>
+            )}
+
+            {messages.length > 0 && !settings.focusMode && (
+              <div
+                ref={quickChipsRef}
+                role="region"
+                aria-label="Follow-up prompt suggestions"
+                className="hide-scrollbar mt-1.5 flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5 [html[data-keyboard-open='true']_&]:hidden"
+              >
+                {activeSuggestions.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    data-no-drag-scroll="true"
+                    disabled={isSending}
+                    onClick={() => void sendPrompt(prompt)}
+                    className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] disabled:opacity-55"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  data-no-drag-scroll="true"
+                  disabled={isSending}
+                  onClick={() => setPromptSetIdx((i) => (i + 1) % PROMPT_SETS.length)}
+                  aria-label="Cycle prompt suggestions"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] disabled:opacity-55"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>More</span>
                 </button>
               </div>
             )}

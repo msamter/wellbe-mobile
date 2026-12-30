@@ -130,7 +130,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               type="button"
               data-no-drag-scroll="true"
               onClick={this.handleRetry}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               style={{
                 backgroundColor: 'var(--accent-primary)',
                 color: 'var(--accent-primary-ink)',
@@ -145,7 +145,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 type="button"
                 data-no-drag-scroll="true"
                 onClick={this.handleReload}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
                 style={{ touchAction: 'manipulation' }}
               >
                 Reload page

@@ -77,10 +77,16 @@ export function sanitizeEntries(raw: unknown): MoodEntry[] | null {
     const item = raw[i];
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    const tsDate =
-      typeof obj.timestamp === 'string' && !Number.isNaN(Date.parse(obj.timestamp))
-        ? new Date(obj.timestamp)
-        : new Date();
+    const validKey = isValidLocalDateKey(obj.dateKey) ? obj.dateKey : null;
+    let tsDate: Date;
+    if (typeof obj.timestamp === 'string' && !Number.isNaN(Date.parse(obj.timestamp))) {
+      tsDate = new Date(obj.timestamp);
+    } else if (validKey) {
+      const [y, m, d] = validKey.split('-').map(Number);
+      tsDate = new Date(y, m - 1, d, 12, 0, 0, 0);
+    } else {
+      tsDate = new Date();
+    }
     const emotionId = typeof obj.emotionId === 'string' ? obj.emotionId : 'steady';
     const def = ALL_EMOTIONS_MAP[emotionId] ?? STEADY_EMOTION;
     const score =
@@ -100,7 +106,7 @@ export function sanitizeEntries(raw: unknown): MoodEntry[] | null {
       typeof obj.dayWindow === 'string' && VALID_WINDOWS.has(obj.dayWindow)
         ? (obj.dayWindow as DayWindow)
         : getDayWindowFromHour(tsDate.getHours());
-    const dateKey = isValidLocalDateKey(obj.dateKey) ? obj.dateKey : toLocalDateKey(tsDate);
+    const dateKey = validKey ?? toLocalDateKey(tsDate);
 
     const secondaryId =
       typeof obj.secondaryEmotionId === 'string'
@@ -153,6 +159,9 @@ export function sanitizeEntries(raw: unknown): MoodEntry[] | null {
     });
   }
   cleaned.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  if (cleaned.length > 1000) {
+    cleaned.length = 1000;
+  }
   return cleaned;
 }
 
@@ -237,7 +246,8 @@ export function sanitizeBiometrics(raw: unknown): DailyBiometrics[] | null {
   }
   const cleaned = Array.from(cleanedByDate.values());
   cleaned.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-  return cleaned.length > 0 ? cleaned : null;
+  const capped = cleaned.length > 365 ? cleaned.slice(-365) : cleaned;
+  return capped.length > 0 ? capped : null;
 }
 
 export function sanitizeRoutines(raw: unknown): ScheduledRoutine[] | null {
@@ -378,11 +388,17 @@ export function sanitizeCoachMessages(raw: unknown): CoachMessage[] | null {
   if (!Array.isArray(raw)) return null;
   const cleaned: CoachMessage[] = [];
   const seenIds = new Set<string>();
-  for (let i = 0; i < raw.length; i++) {
+  const startIdx = Math.max(0, raw.length - 120);
+  for (let i = startIdx; i < raw.length; i++) {
     const item = raw[i];
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    if ((obj.role !== 'user' && obj.role !== 'assistant') || typeof obj.content !== 'string') {
+    if (
+      (obj.role !== 'user' && obj.role !== 'assistant') ||
+      typeof obj.content !== 'string' ||
+      !obj.content.trim() ||
+      obj.isError === true
+    ) {
       continue;
     }
     const baseId = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `msg-${i}`;
@@ -405,7 +421,6 @@ export function sanitizeCoachMessages(raw: unknown): CoachMessage[] | null {
       citations: Array.isArray(obj.citations)
         ? obj.citations.filter((c): c is string => typeof c === 'string')
         : undefined,
-      isError: typeof obj.isError === 'boolean' ? obj.isError : undefined,
     });
   }
   return cleaned;

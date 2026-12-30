@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppSettings, DailyBiometrics } from '../types/wellbe';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { safeVibrate } from '../utils/browser';
 import {
   HapticStrength,
   WEARABLE_DEVICES,
@@ -188,6 +189,9 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
       syncTimerRef.current = null;
       onSyncWatch();
       setSyncingWatch(false);
+      if (!a11y.quietCues && wearables.hapticStrength !== 'off') {
+        safeVibrate(wearables.hapticStrength === 'balanced' ? 24 : 12);
+      }
       setWatchActionFeedback(
         `${pairedDevice.name} biometrics synced across Today, Trends & Coach.`
       );
@@ -195,7 +199,16 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
     }, 380);
   };
 
+  const cancelPendingSync = () => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    setSyncingWatch(false);
+  };
+
   const handleSelectDevice = (device: WearableDeviceInfo) => {
+    cancelPendingSync();
     onUpdateWearables((prev) => ({
       ...prev,
       pairedDeviceId: device.id,
@@ -213,6 +226,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
   };
 
   const handleConfirmUnpair = () => {
+    cancelPendingSync();
     const prevName = pairedDevice?.name ?? lastDevice.name;
     onUpdateWearables((prev) => ({
       ...prev,
@@ -232,6 +246,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
   };
 
   const handleReconnectLastDevice = () => {
+    cancelPendingSync();
     onUpdateWearables((prev) => ({
       ...prev,
       pairedDeviceId: lastDevice.id,
@@ -464,11 +479,13 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
           {todayBio && (
             <div className="wb-pane-mini-2">
               <div
-                className={`min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3 transition-opacity ${
-                  wearables.sensors.heartRateHrv ? '' : 'opacity-60'
+                className={`min-w-0 rounded-xl border border-[var(--border-hairline)] p-3 transition-colors ${
+                  wearables.sensors.heartRateHrv
+                    ? 'bg-[var(--surface-card)]'
+                    : 'bg-[var(--surface-subtle)]'
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
                   <HeartPulse className="h-3.5 w-3.5 shrink-0 text-[var(--bio-mint)]" />
                   <span className="truncate">
                     {a11y.plainLanguage ? 'Heart Rate' : 'Live RHR'}
@@ -480,7 +497,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               </div>
 
               <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3">
-                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
                   <BatteryCharging className="h-3.5 w-3.5 shrink-0 text-[var(--bio-mint)]" />
                   <span className="truncate">Battery</span>
                 </div>
@@ -490,11 +507,13 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               </div>
 
               <div
-                className={`min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3 transition-opacity ${
-                  wearables.sensors.heartRateHrv ? '' : 'opacity-60'
+                className={`min-w-0 rounded-xl border border-[var(--border-hairline)] p-3 transition-colors ${
+                  wearables.sensors.heartRateHrv
+                    ? 'bg-[var(--surface-card)]'
+                    : 'bg-[var(--surface-subtle)]'
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
                   <Activity className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
                     {a11y.plainLanguage ? 'Heart Rhythm' : 'Est. HRV'}
@@ -506,11 +525,13 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               </div>
 
               <div
-                className={`min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3 transition-opacity ${
-                  wearables.sensors.sleep ? '' : 'opacity-60'
+                className={`min-w-0 rounded-xl border border-[var(--border-hairline)] p-3 transition-colors ${
+                  wearables.sensors.sleep
+                    ? 'bg-[var(--surface-card)]'
+                    : 'bg-[var(--surface-subtle)]'
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
                   <Moon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Sleep</span>
                 </div>
@@ -525,11 +546,13 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
 
           {todayBio && (
             <div
-              className={`flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 py-2.5 text-xs transition-opacity ${
-                wearables.sensors.steps ? '' : 'opacity-60'
+              className={`flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] px-3.5 py-2.5 text-xs transition-colors ${
+                wearables.sensors.steps
+                  ? 'bg-[var(--surface-card)]'
+                  : 'bg-[var(--surface-subtle)]'
               }`}
             >
-              <span className="inline-flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <span className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)]">
                 <Footprints className="h-3.5 w-3.5 shrink-0" />
                 <span>Daily Steps</span>
               </span>
@@ -728,7 +751,16 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               'Soothing Breathing Haptics',
               a11y.plainLanguage
                 ? 'Mirrors 4-7-8 Breathing and Panic Calm Guide inhale, hold, and exhale beats with gentle wrist taps.'
-                : 'Mirrors 4-7-8 Calm Breathing and Voice Panic Anchor inhale/hold/exhale cadence via gentle wrist taps for eyes-closed resets.'
+                : 'Mirrors 4-7-8 Calm Breathing and Voice Panic Anchor inhale/hold/exhale cadence via gentle wrist taps for eyes-closed resets.',
+              a11y.quietCues ? (
+                <span
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold"
+                  style={{ color: 'var(--brand-accent-text)' }}
+                >
+                  <BellOff className="h-3 w-3 shrink-0" />
+                  <span>Muted by Quiet Cues</span>
+                </span>
+              ) : undefined
             )}
           </div>
 
@@ -760,20 +792,50 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               aria-labelledby="wearables-haptic-strength-label"
               className="wb-pane-seg-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-1"
             >
-              {HAPTIC_STRENGTH_OPTIONS.map((opt) => {
+              {HAPTIC_STRENGTH_OPTIONS.map((opt, optIdx) => {
                 const effectiveStrength = a11y.quietCues ? 'off' : wearables.hapticStrength;
                 const active = effectiveStrength === opt.id;
+                const selectStrength = (strength: HapticStrength, label: string) => {
+                  onUpdateWearables({ hapticStrength: strength });
+                  if (!a11y.quietCues && strength !== 'off') {
+                    safeVibrate(strength === 'balanced' ? 24 : 12);
+                  }
+                  onAnnounce(`Wrist haptic strength set to ${label}.`);
+                };
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     role="radio"
                     data-no-drag-scroll="true"
+                    tabIndex={a11y.quietCues ? -1 : active ? 0 : -1}
                     aria-checked={active}
                     disabled={a11y.quietCues}
-                    onClick={() => {
-                      onUpdateWearables({ hapticStrength: opt.id });
-                      onAnnounce(`Wrist haptic strength set to ${opt.label}.`);
+                    onClick={() => selectStrength(opt.id, opt.label)}
+                    onKeyDown={(e) => {
+                      if (a11y.quietCues) return;
+                      let nextIdx = -1;
+                      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                        nextIdx = (optIdx + 1) % HAPTIC_STRENGTH_OPTIONS.length;
+                      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                        nextIdx =
+                          (optIdx - 1 + HAPTIC_STRENGTH_OPTIONS.length) %
+                          HAPTIC_STRENGTH_OPTIONS.length;
+                      } else if (e.key === 'Home') {
+                        nextIdx = 0;
+                      } else if (e.key === 'End') {
+                        nextIdx = HAPTIC_STRENGTH_OPTIONS.length - 1;
+                      } else {
+                        return;
+                      }
+                      e.preventDefault();
+                      const nextOpt = HAPTIC_STRENGTH_OPTIONS[nextIdx];
+                      selectStrength(nextOpt.id, nextOpt.label);
+                      const radios =
+                        e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                          '[role="radio"]'
+                        );
+                      radios?.[nextIdx]?.focus({ preventScroll: true });
                     }}
                     className="min-h-[44px] min-w-0 truncate rounded-lg px-1.5 text-xs font-semibold transition-colors disabled:opacity-45"
                     style={{
@@ -1015,6 +1077,11 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                           type="button"
                           data-no-drag-scroll="true"
                           disabled={isCurrent}
+                          aria-label={
+                            isCurrent
+                              ? `${device.name} is currently paired`
+                              : `Select ${device.name}`
+                          }
                           onClick={() => handleSelectDevice(device)}
                           className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors disabled:opacity-50"
                           style={
@@ -1101,6 +1168,9 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                         'calm',
                         `${pairedDevice.name} wrist check-in synced on the go.`
                       );
+                      if (!a11y.quietCues && wearables.hapticStrength !== 'off') {
+                        safeVibrate(wearables.hapticStrength === 'balanced' ? 24 : 12);
+                      }
                       if (wearables.phoneHandoff) {
                         setSimHandoffReady(true);
                       }
@@ -1118,6 +1188,11 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                     data-no-drag-scroll="true"
                     onClick={() => {
                       onSimulateStressSpike();
+                      if (!a11y.quietCues && wearables.hapticStrength !== 'off') {
+                        safeVibrate(
+                          wearables.hapticStrength === 'balanced' ? [22, 45, 22] : [14, 40, 14]
+                        );
+                      }
                       if (wearables.phoneHandoff) {
                         setSimHandoffReady(true);
                       }

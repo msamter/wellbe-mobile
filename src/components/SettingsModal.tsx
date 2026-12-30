@@ -662,7 +662,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
   );
 
   useFocusTrap(drawerRef, handleRequestClose, open && !isExiting);
-  useDragToScroll(bodyRef, { axis: 'y' });
+  useDragToScroll(bodyRef, { axis: 'y', disabled: a11y.reduceMotion });
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 

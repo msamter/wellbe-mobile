@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Music,
   Pause,
+  Phone,
   Play,
   RotateCcw,
   SkipForward,
@@ -90,6 +91,10 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
     const [isMuted, setIsMuted] = useState(mutedByQuietMode);
     const [volume, setVolume] = useState(50);
     const [needsTapToUnlock, setNeedsTapToUnlock] = useState(false);
+    const preQuietMusicRef = useRef(!mutedByQuietMode);
+    const preQuietMutedRef = useRef(mutedByQuietMode);
+    const volumeRef = useRef(volume);
+    volumeRef.current = volume;
 
     const getOrCreateEngine = useCallback(() => {
       if (!engineRef.current) {
@@ -111,22 +116,24 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       };
     }, []);
 
-    // Sync quiet-mode transitions cleanly without clobbering manual music pause state
+    // Sync quiet-mode transitions cleanly without clobbering prior manual music pause/mute state
     useEffect(() => {
       const wasMutedByQuiet = prevMutedByQuietRef.current;
       prevMutedByQuietRef.current = mutedByQuietMode;
       if (mutedByQuietMode === wasMutedByQuiet) return;
 
       if (mutedByQuietMode) {
+        preQuietMusicRef.current = musicEnabled;
+        preQuietMutedRef.current = isMuted;
         setIsMuted(true);
       } else {
-        setIsMuted(false);
-        setMusicEnabled(true);
-        if (volume === 0) {
-          setVolume(lastNonZeroVolumeRef.current || 45);
+        setIsMuted(preQuietMutedRef.current);
+        setMusicEnabled(preQuietMusicRef.current);
+        if (volumeRef.current === 0) {
+          setVolume(lastNonZeroVolumeRef.current || 50);
         }
       }
-    }, [mutedByQuietMode, volume]);
+    }, [mutedByQuietMode, musicEnabled, isMuted]);
 
     const shouldPlay = musicEnabled && sessionRunning && !mutedByQuietMode;
     const isAudiblyPlaying = shouldPlay && !isMuted && volume > 0 && !needsTapToUnlock;
@@ -263,6 +270,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
     ]);
 
     const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (mutedByQuietMode) return;
       const nextVol = Number(e.target.value);
       if (nextVol > 0) {
         lastNonZeroVolumeRef.current = nextVol;
@@ -379,14 +387,15 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
                 min={0}
                 max={100}
                 step={5}
-                value={isMuted ? 0 : volume}
+                value={mutedByQuietMode || isMuted ? 0 : volume}
+                disabled={mutedByQuietMode}
                 onChange={handleVolumeChange}
                 aria-label="Calming ambient audio volume"
                 style={{
                   touchAction: 'manipulation',
                   WebkitTapHighlightColor: 'transparent',
                 }}
-                className="h-2 w-20 cursor-pointer accent-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                className="h-[44px] min-h-[44px] w-20 cursor-pointer accent-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
           </div>
@@ -450,10 +459,12 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
   const [gratitudeNote, setGratitudeNote] = useState('');
   const [gratitudeError, setGratitudeError] = useState('');
   const [gratitudeSaved, setGratitudeSaved] = useState(false);
+  const [voiceReplayNonce, setVoiceReplayNonce] = useState(0);
 
   const gratitudeTimerRef = useRef<number | null>(null);
   const startTimestampRef = useRef<number>(Date.now());
   const accumulatedMsRef = useRef<number>(0);
+  const completionSpokenRef = useRef<string | null>(null);
 
   // Reset cleanly whenever step changes
   useEffect(() => {
@@ -463,6 +474,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     }
     accumulatedMsRef.current = 0;
     startTimestampRef.current = Date.now();
+    completionSpokenRef.current = null;
     setElapsedSec(0);
     setCheckedGrounding([]);
     setGratitudeNote('');
@@ -622,32 +634,72 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     setSessionMusicUnmuted(true);
   }, []);
 
+  const allGroundingChecked =
+    safeCurrent.type === 'grounding' &&
+    safeCurrent.steps.length > 0 &&
+    checkedGrounding.length >= safeCurrent.steps.length;
   const isCompletedCue =
-    safeCurrent.type !== 'gratitude' &&
-    (secondsLeft === 0 ||
-      (safeCurrent.type === 'grounding' && checkedGrounding.length >= safeCurrent.steps.length));
+    safeCurrent.type !== 'gratitude' && (secondsLeft === 0 || allGroundingChecked);
+  const completionSignature = isCompletedCue
+    ? `${stepIdx}:${safeCurrent.id}:${secondsLeft === 0 ? 'time' : 'ground'}`
+    : null;
+
   useEffect(() => {
-    if (!hasProtocol || !effectiveVoiceOn || (!isRunning && !isCompletedCue) || !protocolSpokenCue) {
+    if (!hasProtocol || !effectiveVoiceOn || !protocolSpokenCue) {
       stopCalmVoice();
       return;
     }
+    if (!isRunning) {
+      // Speak completion once if timer reached 0 (never replay while paused or when toggling checks while paused)
+      const isNaturalTimerFinish = secondsLeft === 0;
+      if (
+        !isNaturalTimerFinish ||
+        !completionSignature ||
+        completionSpokenRef.current === completionSignature
+      ) {
+        stopCalmVoice();
+        return;
+      }
+      completionSpokenRef.current = completionSignature;
+    } else if (isCompletedCue && completionSignature) {
+      if (completionSpokenRef.current === completionSignature) {
+        return;
+      }
+      completionSpokenRef.current = completionSignature;
+    }
+
     void speakCalmFemaleVoice(protocolSpokenCue, {
       onError: (msg) => {
         setVoiceNotice(msg);
         setVoiceEnabled(false);
       },
     });
-  }, [hasProtocol, effectiveVoiceOn, isRunning, isCompletedCue, protocolSpokenCue]);
+  }, [
+    hasProtocol,
+    effectiveVoiceOn,
+    isRunning,
+    isCompletedCue,
+    completionSignature,
+    secondsLeft,
+    protocolSpokenCue,
+    voiceReplayNonce,
+  ]);
 
   if (!hasProtocol) {
     return null;
   }
 
   const handleResetTimer = () => {
+    stopCalmVoice();
     accumulatedMsRef.current = 0;
     startTimestampRef.current = Date.now();
+    completionSpokenRef.current = null;
+    if (safeCurrent.type === 'grounding' && checkedGrounding.length >= safeCurrent.steps.length) {
+      setCheckedGrounding([]);
+    }
     setElapsedSec(0);
     setIsRunning(true);
+    setVoiceReplayNonce((n) => n + 1);
   };
 
   const handleToggleTimer = () => {
@@ -656,11 +708,6 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
       return;
     }
     setIsRunning((r) => !r);
-  };
-
-  const handleSkipStep = () => {
-    stopCalmVoice();
-    setStepIdx((i) => i + 1);
   };
 
   const handleFinishOrNext = () => {
@@ -769,9 +816,9 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
           </div>
         </div>
 
-        {/* Screen-reader phase transition announcer */}
-        <div className="sr-only" aria-live="polite" aria-atomic="true">
-          {phaseAnnouncement}
+        {/* Single polite screen-reader announcer combining phase cues and voice notices */}
+        <div role="status" className="sr-only" aria-live="polite" aria-atomic="true">
+          {voiceNotice || phaseAnnouncement}
         </div>
 
         {/* Internally Scrollable Body */}
@@ -812,7 +859,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
           )}
 
           {voiceNotice && (
-            <p role="status" className="text-center text-xs text-[var(--ink-muted)]">
+            <p className="text-center text-xs text-[var(--ink-muted)]">
               {voiceNotice}
             </p>
           )}
@@ -913,7 +960,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="relative flex h-48 w-48 items-center justify-center">
+                <div className="relative my-5 flex h-48 w-48 items-center justify-center">
                   <div
                     className="absolute inset-0 rounded-full transition-transform duration-1000"
                     style={{
@@ -937,7 +984,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
               )}
 
               {/* Large Visual Caption for Quiet Mode & Easy Glancing */}
-              <p className="mx-auto mt-4 max-w-sm text-center text-sm font-semibold text-[var(--ink-primary)]">
+              <p className="mx-auto mt-5 max-w-sm text-center text-sm font-semibold text-[var(--ink-primary)]">
                 {breathingVisualCaption}
               </p>
               <p className="mx-auto mt-1.5 max-w-sm text-center text-xs leading-relaxed text-[var(--ink-secondary)]">
@@ -1064,6 +1111,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                   return (
                     <li
                       key={idx}
+                      aria-current={isActiveStep ? 'step' : undefined}
                       className="flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors"
                       style={{
                         backgroundColor: isActiveStep
@@ -1156,16 +1204,6 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {!isLast && (
-                <button
-                  type="button"
-                  onClick={handleSkipStep}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                >
-                  <SkipForward className="h-3.5 w-3.5" />
-                  <span>Skip</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleFinishOrNext}
@@ -1182,9 +1220,15 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                       : a11y.plainLanguage
                         ? 'Finish Exercise'
                         : 'Finish Reset'
-                    : 'Next Step'}
+                    : secondsLeft > 0
+                      ? 'Skip Step'
+                      : 'Next Step'}
                 </span>
-                <ChevronRight className="h-4 w-4" />
+                {!isLast && secondsLeft > 0 ? (
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -1202,6 +1246,7 @@ interface PanicAnchorProps {
   settings: AppSettings;
   onClose: () => void;
   onComplete: () => void;
+  onOpenCheckIn?: () => void;
 }
 
 const ANCHOR_PHRASES = [
@@ -1215,6 +1260,7 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
   settings,
   onClose,
   onComplete,
+  onOpenCheckIn,
 }) => {
   const a11y = useAccessibility();
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -1242,6 +1288,8 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
   const [sessionMusicUnmuted, setSessionMusicUnmuted] = useState(false);
   const [sessionVoiceUnmuted, setSessionVoiceUnmuted] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
+  const [panicReplayNonce, setPanicReplayNonce] = useState(0);
+  const prevManualOffsetRef = useRef(0);
 
   const effectiveReduceMotion = a11y.reduceMotion || settings.reduceMotion;
   const effectiveVoiceOn = voiceEnabled && (!a11y.quietCues || sessionVoiceUnmuted);
@@ -1291,23 +1339,72 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
   }, [a11y.quietCues, sessionVoiceUnmuted, stopSpeech]);
 
   useEffect(() => {
-    if (!effectiveVoiceOn || !isRunning) {
+    if (!effectiveVoiceOn) {
       stopSpeech();
+      prevManualOffsetRef.current = manualPhraseOffset;
       return;
     }
 
-    // Pre-warm the next grounding cue in the background so transitions stay smooth and gentle
-    const nextPhrase = ANCHOR_PHRASES[(phraseIdx + 1) % ANCHOR_PHRASES.length];
-    prefetchCalmFemaleVoice(nextPhrase, 'sanctuary');
+    const manualChanged = prevManualOffsetRef.current !== manualPhraseOffset;
+    prevManualOffsetRef.current = manualPhraseOffset;
 
-    void speakCalmFemaleVoice(ANCHOR_PHRASES[phraseIdx], {
+    if (!isRunning) {
+      if (manualChanged) {
+        void speakCalmFemaleVoice(ANCHOR_PHRASES[phraseIdx], {
+          profile: 'sanctuary',
+          onError: (msg) => {
+            setVoiceNotice(msg);
+            setVoiceEnabled(false);
+          },
+        });
+      } else {
+        stopSpeech();
+      }
+      return;
+    }
+
+    // Pre-warm phase cadence & upcoming grounding phrase so transitions stay seamless
+    prefetchCalmFemaleVoice('Breathe in gently.', 'sanctuary');
+    prefetchCalmFemaleVoice('Hold softly.', 'sanctuary');
+    prefetchCalmFemaleVoice('Exhale slowly.', 'sanctuary');
+    prefetchCalmFemaleVoice(ANCHOR_PHRASES[(phraseIdx + 1) % ANCHOR_PHRASES.length], 'sanctuary');
+
+    const cueToSpeak = manualChanged
+      ? ANCHOR_PHRASES[phraseIdx]
+      : phase === 'Inhale'
+        ? 'Breathe in gently.'
+        : phase === 'Hold'
+          ? 'Hold softly.'
+          : cycleIndex % 2 === 0
+            ? `Exhale slowly. ${ANCHOR_PHRASES[phraseIdx]}`
+            : 'Exhale slowly.';
+
+    void speakCalmFemaleVoice(cueToSpeak, {
       profile: 'sanctuary',
       onError: (msg) => {
         setVoiceNotice(msg);
         setVoiceEnabled(false);
       },
     });
-  }, [effectiveVoiceOn, isRunning, phraseIdx, stopSpeech]);
+  }, [
+    effectiveVoiceOn,
+    isRunning,
+    phase,
+    phraseIdx,
+    cycleIndex,
+    manualPhraseOffset,
+    panicReplayNonce,
+    stopSpeech,
+  ]);
+
+  const handleRestartPanic = () => {
+    stopSpeech();
+    accMsRef.current = 0;
+    startRef.current = Date.now();
+    setElapsedSec(0);
+    setIsRunning(true);
+    setPanicReplayNonce((n) => n + 1);
+  };
 
   const ringScale =
     effectiveReduceMotion || !isRunning
@@ -1317,6 +1414,12 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
         : phase === 'Hold'
           ? 1.24
           : 0.85;
+
+  const singleLiveAnnouncement = voiceNotice
+    ? voiceNotice
+    : isRunning
+      ? `${phase} slowly${manualPhraseOffset > 0 ? `. ${ANCHOR_PHRASES[phraseIdx]}` : ''}`
+      : 'Breathing paused';
 
   return (
     <div
@@ -1376,9 +1479,9 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
         </div>
       </div>
 
-      {/* Screen-reader polite phase transition announcer */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {isRunning ? `${phase} slowly` : 'Breathing paused'}
+      {/* Single unified polite announcer preventing interruptions between breathing, cues & notices */}
+      <div role="status" className="sr-only" aria-live="polite" aria-atomic="true">
+        {singleLiveAnnouncement}
       </div>
 
       {/* Center Somatic Breathing Visual (dead-center across aspect ratios) */}
@@ -1480,7 +1583,7 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
             </div>
           </div>
         ) : (
-          <div className="relative flex h-56 w-56 items-center justify-center sm:h-64 sm:w-64">
+          <div className="relative my-6 flex h-56 w-56 items-center justify-center sm:my-7 sm:h-64 sm:w-64">
             <div
               className="liquid-glass absolute inset-0 rounded-full transition-transform duration-1000"
               style={{
@@ -1503,15 +1606,14 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
         )}
 
         <p
-          aria-live="polite"
-          className="mx-auto mt-8 max-w-md text-center text-lg font-medium leading-relaxed text-[var(--ink-primary)]"
+          className="mx-auto mt-6 max-w-md text-center text-lg font-medium leading-relaxed text-[var(--ink-primary)]"
           style={{ textWrap: 'balance' }}
         >
           {ANCHOR_PHRASES[phraseIdx]}
         </p>
 
         {voiceNotice && (
-          <p role="status" className="mt-2 text-xs text-[var(--ink-muted)]">
+          <p className="mt-2 text-xs text-[var(--ink-muted)]">
             {voiceNotice}
           </p>
         )}
@@ -1527,38 +1629,75 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
         </div>
       </div>
 
-      {/* Bottom Safe Controls */}
-      <div className="mx-auto flex w-full max-w-md shrink-0 flex-wrap gap-2.5">
-        <button
-          type="button"
-          onClick={() => setIsRunning((r) => !r)}
-          className="liquid-glass inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[var(--ink-primary)]"
-        >
-          {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          <span>{isRunning ? 'Pause' : 'Resume'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setManualPhraseOffset((o) => o + 1)}
-          className="liquid-glass min-h-[46px] flex-1 rounded-xl px-4 text-xs font-semibold text-[var(--ink-primary)]"
-        >
-          Next Cue
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            stopSpeech();
-            onComplete();
-            onClose();
-          }}
-          className="min-h-[46px] flex-1 rounded-xl px-4 text-xs font-semibold"
-          style={{
-            backgroundColor: 'var(--accent-primary)',
-            color: 'var(--accent-primary-ink)',
-          }}
-        >
-          I Feel Steadier
-        </button>
+      {/* Bottom Safe Controls + Calm Check-In & 988 Support */}
+      <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-2.5">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setIsRunning((r) => !r)}
+            className="liquid-glass inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[var(--ink-primary)]"
+          >
+            {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            <span>{isRunning ? 'Pause' : 'Resume'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRestartPanic}
+            aria-label="Restart breathing cycle"
+            className="liquid-glass inline-flex min-h-[46px] min-w-[46px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span className="hidden sm:inline">Restart</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setManualPhraseOffset((o) => o + 1)}
+            className="liquid-glass min-h-[46px] flex-1 rounded-xl px-4 text-xs font-semibold text-[var(--ink-primary)]"
+          >
+            Next Cue
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeech();
+              onComplete();
+              onClose();
+            }}
+            className="min-h-[46px] flex-1 rounded-xl px-4 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--accent-primary-ink)',
+            }}
+          >
+            I Feel Steadier
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {onOpenCheckIn && (
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeech();
+                onComplete();
+                onOpenCheckIn();
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
+            >
+              How do you feel now? Check in
+            </button>
+          )}
+          <a
+            href="tel:988"
+            data-no-drag-scroll="true"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          >
+            <Phone className="h-3.5 w-3.5 shrink-0 text-[var(--q-red-fg)]" aria-hidden="true" />
+            <span>
+              Talk to someone: <span className="font-mono-tabular font-semibold">988</span>
+            </span>
+          </a>
+        </div>
       </div>
     </div>
   );

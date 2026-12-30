@@ -140,4 +140,5 @@ export interface CoachMessage {
   timestamp: string;
   citations?: string[];
   isError?: boolean;
+  retryPrompt?: string;
 }

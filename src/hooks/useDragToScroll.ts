@@ -32,6 +32,8 @@ export interface UseDragToScrollOptions {
   previewRef?: React.RefObject<HTMLElement | null>;
   /** Horizontal distance in px to trigger a discrete carousel slide (default 44) */
   swipeThreshold?: number;
+  /** When true, skips opting this container into click-and-drag scroll classes */
+  disabled?: boolean;
 }
 
 export interface GlobalDragToScrollOptions {
@@ -179,6 +181,7 @@ export function useDragToScroll<T extends HTMLElement>(
     onSwipeRight,
     previewRef,
     swipeThreshold = 44,
+    disabled = false,
   } = options;
 
   const callbacksRef = useRef({ onSwipeLeft, onSwipeRight, swipeThreshold });
@@ -186,7 +189,7 @@ export function useDragToScroll<T extends HTMLElement>(
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || disabled) return;
 
     el.setAttribute('data-drag-scroll-axis', axis);
     if (grabCursor) el.classList.add('drag-scroll-surface');
@@ -296,12 +299,21 @@ export function useGlobalDragToScroll({
       }, 45);
     };
 
+    let overscrollSnapRafId: number | null = null;
+    const cancelOverscrollSnapRaf = () => {
+      if (overscrollSnapRafId !== null) {
+        window.cancelAnimationFrame(overscrollSnapRafId);
+        overscrollSnapRafId = null;
+      }
+    };
+
     const resetBottomOverscroll = (animate: boolean) => {
       const stage = overscrollRef.current?.current;
       if (overscrollClearTimer !== null) {
         window.clearTimeout(overscrollClearTimer);
         overscrollClearTimer = null;
       }
+      cancelOverscrollSnapRaf();
       if (!stage) {
         activeOverscrollPx = 0;
         return;
@@ -314,14 +326,18 @@ export function useGlobalDragToScroll({
       if (!animate || isReduceMotionActive(reduceMotionRef.current)) {
         stage.style.transition = 'none';
         stage.style.transform = '';
-        void stage.offsetHeight;
-        stage.style.willChange = '';
-        stage.style.transition = '';
+        overscrollSnapRafId = window.requestAnimationFrame(() => {
+          overscrollSnapRafId = null;
+          stage.style.willChange = '';
+          stage.style.transition = '';
+        });
         return;
       }
       stage.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
-      void stage.offsetHeight;
-      stage.style.transform = 'translate3d(0, 0, 0)';
+      overscrollSnapRafId = window.requestAnimationFrame(() => {
+        overscrollSnapRafId = null;
+        stage.style.transform = 'translate3d(0, 0, 0)';
+      });
       overscrollClearTimer = window.setTimeout(() => {
         if (stage) {
           stage.style.willChange = '';
@@ -584,12 +600,6 @@ export function useGlobalDragToScroll({
             targets.vertical === getDocumentScroller() &&
             cachedMaxScrollY > 8 &&
             !isReduceMotionActive(reduceMotionRef.current);
-        } else if (horizontalDominant && targets.horizontal) {
-          lockedAxis = 'x';
-          startScrollLeft = targets.horizontal.scrollLeft;
-        } else if (horizontalDominant && targets.carousel) {
-          lockedAxis = 'carousel-x';
-          activeCarousel = carouselRegistry.get(targets.carousel) ?? null;
         } else {
           // Nothing scrollable under this gesture; abort cleanly
           finishGesture(false);
@@ -711,6 +721,7 @@ export function useGlobalDragToScroll({
     return () => {
       finishGesture(false);
       stopMomentum();
+      cancelOverscrollSnapRaf();
       clearSuppressFlag();
       if (carouselResetTimer !== null) {
         window.clearTimeout(carouselResetTimer);

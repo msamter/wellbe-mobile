@@ -95,14 +95,20 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   const [account, setAccount] = useState<AccountState>(() => loadAccountState());
   const isInitialAccountMountRef = useRef(true);
 
-  // Persist safely to wellbe_account_v1 (schema unchanged)
   useEffect(() => {
     if (isInitialAccountMountRef.current) {
       isInitialAccountMountRef.current = false;
       return;
     }
-    saveAccountState(account);
-  }, [account]);
+    const saved = saveAccountState(account);
+    if (!saved) {
+      onAnnounce('Could not save account changes: browser local storage quota reached.');
+      onNotify?.(
+        'Browser storage limit reached',
+        'Account change applied in memory, but local storage is full.'
+      );
+    }
+  }, [account, onAnnounce, onNotify]);
 
   // Reset the parent Settings pane scrollTop = 0 whenever switching Profile / Security / Billing
   useLayoutEffect(() => {
@@ -248,7 +254,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
     text: string;
   } | null>(null);
 
-  const pwStrength = evaluatePasswordStrength(newPw);
+  const pwStrength = evaluatePasswordStrength(newPw.trim());
 
   const visibleProviderIds: OAuthProviderId[] = ['google', 'apple'];
   const connectedOAuthCount = visibleProviderIds.filter(
@@ -765,6 +771,9 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   <button
                     type="button"
                     data-no-drag-scroll="true"
+                    aria-pressed={showPwFields}
+                    aria-controls="pw-current pw-new pw-confirm"
+                    aria-label={showPwFields ? 'Hide password fields' : 'Show password fields'}
                     onClick={() => setShowPwFields((s) => !s)}
                     className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                   >
@@ -1133,6 +1142,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 type="button"
                 data-no-drag-scroll="true"
                 aria-expanded={switchPlanOpen}
+                aria-controls="account-switch-plan-panel"
                 onClick={() => {
                   setSelectedPlanDraft(billing.planId);
                   setCancelPromptOpen(false);
@@ -1160,6 +1170,8 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 <button
                   type="button"
                   data-no-drag-scroll="true"
+                  aria-expanded={switchPlanOpen}
+                  aria-controls="account-switch-plan-panel"
                   onClick={() => {
                     setSelectedPlanDraft('plus_monthly');
                     setSwitchPlanOpen(true);
@@ -1184,6 +1196,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
             {/* Inline Plan Switcher Comparison */}
             {switchPlanOpen && (
               <div
+                id="account-switch-plan-panel"
                 role="region"
                 aria-label="Compare and switch subscription plan"
                 className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3.5"
@@ -1382,6 +1395,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                       type="button"
                       data-no-drag-scroll="true"
                       aria-expanded={cancelPromptOpen}
+                      aria-controls="account-cancel-plan-panel"
                       onClick={() => {
                         setSwitchPlanOpen(false);
                         setCancelPromptOpen((o) => !o);
@@ -1395,6 +1409,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
 
                 {cancelPromptOpen && (
                   <div
+                    id="account-cancel-plan-panel"
                     role="region"
                     aria-label="Confirm subscription cancellation"
                     className="space-y-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-card)] p-3.5"
@@ -1472,12 +1487,12 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   <p className="text-xs font-semibold text-[var(--brand-accent-text)]">
                     WELLBE+ Billing Receipt
                   </p>
-                  <h3
+                  <h2
                     id="receipt-preview-title"
                     className="select-text mt-0.5 break-words font-mono-tabular text-base font-semibold text-[var(--ink-primary)]"
                   >
                     {activeReceipt.invoiceNumber}
-                  </h3>
+                  </h2>
                 </div>
                 <button
                   type="button"

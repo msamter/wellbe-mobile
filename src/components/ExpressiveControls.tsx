@@ -116,6 +116,7 @@ export const ExpressiveButton = React.memo(
         <m.button
           ref={ref}
           type={type}
+          data-motion-control="true"
           disabled={disabled}
           onClick={onClick}
           whileHover={disabled || reduceMotion ? undefined : { scale: 1.02 }}
@@ -251,6 +252,7 @@ export const ExpressiveIconButton = React.memo(
         <m.button
           ref={ref}
           type={type}
+          data-motion-control="true"
           aria-label={ariaLabel}
           disabled={disabled}
           onClick={onClick}
@@ -276,7 +278,10 @@ export const ExpressiveIconButton = React.memo(
             ...style,
           }}
           {...rest}
-          {...(resolvedPressed !== undefined ? { 'aria-pressed': resolvedPressed } : {})}
+          {...(resolvedPressed !== undefined &&
+          !('aria-expanded' in rest && rest['aria-expanded'] !== undefined)
+            ? { 'aria-pressed': resolvedPressed }
+            : {})}
         >
           {children}
         </m.button>
@@ -347,9 +352,9 @@ export const ExpressiveChip = React.memo(
         <m.button
           ref={ref}
           type="button"
+          data-motion-control="true"
           disabled={disabled}
           onClick={onClick}
-          aria-pressed={rest['aria-pressed'] ?? selected}
           whileHover={disabled || reduceMotion ? undefined : { scale: 1.03 }}
           whileTap={
             disabled || reduceMotion
@@ -371,6 +376,9 @@ export const ExpressiveChip = React.memo(
             ...style,
           }}
           {...rest}
+          {...(!('aria-expanded' in rest && rest['aria-expanded'] !== undefined)
+            ? { 'aria-pressed': rest['aria-pressed'] ?? selected }
+            : {})}
         >
           {selected && showCheckOnSelect ? (
             <m.span

@@ -118,3 +118,14 @@ export function safePrint(): boolean {
     return false;
   }
 }
+
+export function safeVibrate(pattern: number | number[] = 12): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(navigator.vibrate(pattern));
+  } catch {
+    return false;
+  }
+}

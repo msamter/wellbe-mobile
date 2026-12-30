@@ -50,11 +50,22 @@ export interface CorrelationStats {
   patternNote: string;
 }
 
+export interface AnalyticsOptions {
+  sensors?: {
+    heartRateHrv: boolean;
+    sleep: boolean;
+    steps: boolean;
+  };
+}
+
 export interface TrendsAnalytics {
   rangeDays: 7 | 30;
   rangeLabel: string;
   hasMoodData: boolean;
   hasBiometricData: boolean;
+  hasSleepData: boolean;
+  hasHrData: boolean;
+  hasStepsData: boolean;
   activeStreak: number;
   avgScore: number | null;
   avgStateLabel: string;
@@ -71,8 +82,8 @@ export interface TrendsAnalytics {
   dailySeries: DaySummaryPoint[];
   last7Series: DaySummaryPoint[];
   // Burnout Resilience
-  burnoutScore: number;
-  burnoutZone: 'Balanced' | 'Strained' | 'Burnout Risk';
+  burnoutScore: number | null;
+  burnoutZone: 'Balanced' | 'Strained' | 'Burnout Risk' | 'Uncalibrated';
   avgSleepHours: number;
   avgSleepQuality: number;
   avgRestingHr: number;
@@ -150,7 +161,8 @@ export function computeAnalytics(
   entries: MoodEntry[],
   biometrics: DailyBiometrics[],
   rangeDays: 7 | 30,
-  todayDateKey?: string
+  todayDateKey?: string,
+  options?: AnalyticsOptions
 ): TrendsAnalytics {
   const bioMap = new Map<string, DailyBiometrics>();
   biometrics.forEach((b) => bioMap.set(b.dateKey, b));
@@ -287,9 +299,17 @@ export function computeAnalytics(
           ? 'Moderate Shift'
           : 'Elevated Shift';
 
-  // Burnout Resilience Index (0-100, calibrated strictly from recorded biometrics + mood strain when available)
+  // Burnout Strain Index (0-100, calibrated strictly from active wearable sensors + logged mood strain)
   const recordedBioDays = dailySeries.filter((d) => d.hasBiometric);
-  const hasBiometricData = recordedBioDays.length > 0;
+  const sleepActive = options?.sensors?.sleep ?? true;
+  const hrActive = options?.sensors?.heartRateHrv ?? true;
+  const stepsActive = options?.sensors?.steps ?? true;
+  const hasBioRecords = recordedBioDays.length > 0;
+  const hasSleepData = sleepActive && hasBioRecords;
+  const hasHrData = hrActive && hasBioRecords;
+  const hasStepsData = stepsActive && hasBioRecords;
+  const hasBiometricData = hasSleepData || hasHrData || hasStepsData;
+
   const finiteVals = (vals: number[]) => vals.filter(Number.isFinite);
   const meanOf = (vals: number[], decimals = 0): number => {
     const clean = finiteVals(vals);
@@ -298,44 +318,85 @@ export function computeAnalytics(
     return decimals > 0 ? Number(avg.toFixed(decimals)) : Math.round(avg);
   };
 
-  const avgSleepHours = meanOf(recordedBioDays.map((d) => d.biometric.sleepHours), 1);
-  const avgSleepQuality = meanOf(recordedBioDays.map((d) => d.biometric.sleepQuality), 0);
-  const avgRestingHr = meanOf(recordedBioDays.map((d) => d.biometric.restingHr), 0);
-  const avgHrvMs = meanOf(recordedBioDays.map((d) => d.biometric.hrvMs), 0);
+  const avgSleepHours = hasSleepData
+    ? meanOf(recordedBioDays.map((d) => d.biometric.sleepHours), 1)
+    : 0;
+  const avgSleepQuality = hasSleepData
+    ? meanOf(recordedBioDays.map((d) => d.biometric.sleepQuality), 0)
+    : 0;
+  const avgRestingHr = hasHrData ? meanOf(recordedBioDays.map((d) => d.biometric.restingHr), 0) : 0;
+  const avgHrvMs = hasHrData ? meanOf(recordedBioDays.map((d) => d.biometric.hrvMs), 0) : 0;
   const lowEnergyDays = dailySeries.filter(
     (d) =>
       (d.avgMood !== null && d.avgMood < 3.0) ||
-      (d.hasBiometric && Number.isFinite(d.biometric.sleepHours) && d.biometric.sleepHours < 6.6)
+      (hasSleepData && d.hasBiometric && Number.isFinite(d.biometric.sleepHours) && d.biometric.sleepHours < 6.6)
   ).length;
 
   const seriesLen = Math.max(1, dailySeries.length);
-  const sleepStrain = hasBiometricData ? Math.max(0, (7.8 - avgSleepHours) * 16) : 0;
-  const hrStrain = hasBiometricData ? Math.max(0, (avgRestingHr - 58) * 1.45) : 0;
-  const moodStrain = avgScore !== null ? Math.max(0, (4.3 - avgScore) * 14) : 10;
+  const sleepStrain = hasSleepData ? Math.max(0, (7.8 - avgSleepHours) * 16) : 0;
+  const hrStrain = hasHrData ? Math.max(0, (avgRestingHr - 58) * 1.45) : 0;
+  const moodStrain = avgScore !== null ? Math.max(0, (4.3 - avgScore) * 14) : 0;
   const lowDayStrain = (lowEnergyDays / seriesLen) * 24;
-  const burnoutScore = hasBiometricData
-    ? Math.max(8, Math.min(96, Math.round(sleepStrain + hrStrain + moodStrain + lowDayStrain)))
-    : hasMoodData
-      ? Math.max(8, Math.min(96, Math.round(moodStrain * 1.6 + lowDayStrain * 1.35 + 14)))
-      : 20;
+
+  const hasStrainSignals = hasMoodData || hasSleepData || hasHrData;
+  const burnoutScore: number | null = !hasStrainSignals
+    ? null
+    : hasSleepData && hasHrData
+      ? Math.max(8, Math.min(96, Math.round(sleepStrain + hrStrain + moodStrain + lowDayStrain)))
+      : hasSleepData || hasHrData
+        ? Math.max(
+            8,
+            Math.min(
+              96,
+              Math.round(sleepStrain + hrStrain + (hasMoodData ? moodStrain * 1.25 : 8) + lowDayStrain)
+            )
+          )
+        : Math.max(8, Math.min(96, Math.round(moodStrain * 1.6 + lowDayStrain * 1.35 + 14)));
 
   const burnoutZone: TrendsAnalytics['burnoutZone'] =
-    burnoutScore <= 35 ? 'Balanced' : burnoutScore <= 65 ? 'Strained' : 'Burnout Risk';
+    burnoutScore === null
+      ? 'Uncalibrated'
+      : burnoutScore <= 35
+        ? 'Balanced'
+        : burnoutScore <= 65
+          ? 'Strained'
+          : 'Burnout Risk';
 
   const lowDaysText = `${lowEnergyDays} ${lowEnergyDays === 1 ? 'day' : 'days'}`;
   const lowEnergyDaysText = `${lowEnergyDays} lower-energy ${lowEnergyDays === 1 ? 'day' : 'days'}`;
 
-  const burnoutGuidance = !hasBiometricData
-    ? hasMoodData
-      ? `Wearable biometrics are not yet synced for this window. Estimate reflects ${rangeEntries.length} logged mood ${rangeEntries.length === 1 ? 'check-in' : 'check-ins'}.`
-      : 'Sync a wearable or log emotional check-ins to calibrate your burnout resilience index.'
-    : !hasMoodData
-      ? `Estimated from wearable biometrics alone (${avgSleepHours.toFixed(1)}h avg sleep, ${avgRestingHr} bpm resting HR). Log check-ins to combine subjective mood valence.`
-      : burnoutZone === 'Balanced'
-        ? `Recovery reserves look steady across ${dailySeries.length} days (avg ${avgSleepHours.toFixed(1)}h sleep, ${avgRestingHr} bpm resting HR). Keep protecting evening wind-down consistency.`
-        : burnoutZone === 'Strained'
-          ? `Mild cumulative load detected across ${lowEnergyDaysText} (${avgSleepHours.toFixed(1)}h avg sleep, ${avgRestingHr} bpm RHR). A 4-7-8 reset before afternoon peaks can buffer strain.`
-          : `Elevated autonomic strain across ${lowDaysText} with shortened sleep (${avgSleepHours.toFixed(1)}h) and higher resting HR (${avgRestingHr} bpm). Prioritize recovery boundaries and a calming reset now.`;
+  const burnoutGuidance =
+    burnoutScore === null
+      ? 'Log emotional check-ins or enable wearable Sleep / Heart Rate sync to calibrate your autonomic strain index.'
+      : !hasSleepData && !hasHrData
+        ? `Sleep and Heart Rate streams are ${!sleepActive || !hrActive ? 'paused' : 'not yet synced'}. Estimate reflects ${rangeEntries.length} logged mood ${rangeEntries.length === 1 ? 'check-in' : 'check-ins'}.`
+        : !hasMoodData
+          ? `Estimated from active wearable telemetry (${[
+              hasSleepData ? `${avgSleepHours.toFixed(1)}h avg sleep` : null,
+              hasHrData ? `${avgRestingHr} bpm resting HR` : null,
+            ]
+              .filter(Boolean)
+              .join(', ')}). Log check-ins to combine subjective mood valence.`
+          : burnoutZone === 'Balanced'
+            ? `Recovery reserves look steady across ${dailySeries.length} days (${[
+                hasSleepData ? `avg ${avgSleepHours.toFixed(1)}h sleep` : null,
+                hasHrData ? `${avgRestingHr} bpm resting HR` : null,
+              ]
+                .filter(Boolean)
+                .join(', ') || `${rangeEntries.length} logs`}). Keep protecting evening wind-down consistency.`
+            : burnoutZone === 'Strained'
+              ? `Mild cumulative load detected across ${lowEnergyDaysText} (${[
+                  hasSleepData ? `${avgSleepHours.toFixed(1)}h avg sleep` : null,
+                  hasHrData ? `${avgRestingHr} bpm RHR` : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'recent emotional strain'}). A 4-7-8 reset before afternoon peaks can buffer strain.`
+              : `Elevated autonomic strain across ${lowDaysText} (${[
+                  hasSleepData ? `${avgSleepHours.toFixed(1)}h sleep` : null,
+                  hasHrData ? `${avgRestingHr} bpm RHR` : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'sustained strain'}). Prioritize recovery boundaries and a calming reset now.`;
 
   // Steadiness summary (Daily Mood Range)
   let steadyDaysCount = 0;
@@ -349,9 +410,16 @@ export function computeAnalytics(
     }
   });
 
-  // Mind-Body Biometric Correlations (strictly guarded for <3 real paired days)
-  const pairedDays = dailySeries.filter((d) => d.avgMood !== null && d.hasBiometric);
-  const moodVals = pairedDays.map((d) => d.avgMood as number);
+  // Mind-Body Biometric Correlations (strictly guarded for paused sensors & <3 real paired days)
+  const sleepPairedDays = hasSleepData
+    ? dailySeries.filter((d) => d.avgMood !== null && d.hasBiometric)
+    : [];
+  const sleepMoodVals = sleepPairedDays.map((d) => d.avgMood as number);
+
+  const stepsPairedDays = hasStepsData
+    ? dailySeries.filter((d) => d.avgMood !== null && d.hasBiometric)
+    : [];
+  const stepsMoodVals = stepsPairedDays.map((d) => d.avgMood as number);
 
   const strengthLabel = (r: number | null) => {
     if (r === null) return 'Need ≥ 3 logged days';
@@ -363,10 +431,10 @@ export function computeAnalytics(
   };
 
   // Sleep correlation
-  const sleepVals = pairedDays.map((d) => d.biometric.sleepHours);
-  const sleepR = pearsonR(sleepVals, moodVals);
-  const aboveSleep = pairedDays.filter((d) => d.biometric.sleepHours >= 7.0);
-  const belowSleep = pairedDays.filter((d) => d.biometric.sleepHours < 7.0);
+  const sleepVals = sleepPairedDays.map((d) => d.biometric.sleepHours);
+  const sleepR = pearsonR(sleepVals, sleepMoodVals);
+  const aboveSleep = sleepPairedDays.filter((d) => d.biometric.sleepHours >= 7.0);
+  const belowSleep = sleepPairedDays.filter((d) => d.biometric.sleepHours < 7.0);
   const aboveSleepAvg =
     aboveSleep.length > 0
       ? Number(
@@ -385,8 +453,8 @@ export function computeAnalytics(
       : null;
 
   let peakSleepDay: CorrelationStats['peakSyncDay'] = null;
-  if (pairedDays.length > 0) {
-    const best = [...pairedDays].sort(
+  if (sleepPairedDays.length > 0) {
+    const best = [...sleepPairedDays].sort(
       (a, b) =>
         (b.avgMood ?? 0) + b.biometric.sleepHours * 0.45 - ((a.avgMood ?? 0) + a.biometric.sleepHours * 0.45)
     )[0];
@@ -399,30 +467,31 @@ export function computeAnalytics(
 
   const sleepCorrelation: CorrelationStats = {
     r: sleepR,
-    sampleCount: pairedDays.length,
-    strengthLabel: strengthLabel(sleepR),
+    sampleCount: sleepPairedDays.length,
+    strengthLabel: !sleepActive ? 'Sensor paused' : strengthLabel(sleepR),
     thresholdLabel: '≥ 7.0h Sleep',
     aboveAvg: aboveSleepAvg,
     belowAvg: belowSleepAvg,
     liftDelta: sleepLift,
     peakSyncDay: peakSleepDay,
-    patternNote:
-      pairedDays.length < 3
-        ? `Log mood check-ins on at least 3 paired days in this window to compute sleep duration correlation (${pairedDays.length}/3 days paired).`
+    patternNote: !sleepActive
+      ? 'Sleep tracking is currently paused in Settings → Devices. Resume Sleep tracking to compute sleep correlations.'
+      : sleepPairedDays.length < 3
+        ? `Log mood check-ins on at least 3 paired days in this window to compute sleep duration correlation (${sleepPairedDays.length}/3 days paired).`
         : sleepLift !== null && sleepLift > 0.15
-          ? `Across ${pairedDays.length} tracked days, nights reaching at least 7.0 hours of sleep coincided with a +${sleepLift.toFixed(2)} higher daily mood average (${aboveSleepAvg?.toFixed(1)} vs. ${belowSleepAvg?.toFixed(1)}).`
+          ? `Across ${sleepPairedDays.length} tracked days, nights reaching at least 7.0 hours of sleep coincided with a +${sleepLift.toFixed(2)} higher daily mood average (${aboveSleepAvg?.toFixed(1)} vs. ${belowSleepAvg?.toFixed(1)}).`
           : sleepLift === null
             ? aboveSleepAvg !== null
-              ? `All ${pairedDays.length} paired days had at least 7.0h of sleep (${aboveSleepAvg.toFixed(1)}/5.0 avg mood); no shorter nights logged in this window.`
-              : `All ${pairedDays.length} paired days had under 7.0h of sleep (${belowSleepAvg?.toFixed(1) ?? '—'}/5.0 avg mood); no 7+h nights logged in this window.`
-            : `Sleep duration and daily mood moved independently over these ${pairedDays.length} days (r = ${(sleepR ?? 0).toFixed(2)}); daytime stressors and recovery breaks played a larger role.`,
+              ? `All ${sleepPairedDays.length} paired days had at least 7.0h of sleep (${aboveSleepAvg.toFixed(1)}/5.0 avg mood); no shorter nights logged in this window.`
+              : `All ${sleepPairedDays.length} paired days had under 7.0h of sleep (${belowSleepAvg?.toFixed(1) ?? '—'}/5.0 avg mood); no 7+h nights logged in this window.`
+            : `Sleep duration and daily mood moved independently over these ${sleepPairedDays.length} days (r = ${(sleepR ?? 0).toFixed(2)}); daytime stressors and recovery breaks played a larger role.`,
   };
 
   // Steps correlation
-  const stepsVals = pairedDays.map((d) => d.biometric.steps);
-  const stepsR = pearsonR(stepsVals, moodVals);
-  const aboveSteps = pairedDays.filter((d) => d.biometric.steps >= 7500);
-  const belowSteps = pairedDays.filter((d) => d.biometric.steps < 7500);
+  const stepsVals = stepsPairedDays.map((d) => d.biometric.steps);
+  const stepsR = pearsonR(stepsVals, stepsMoodVals);
+  const aboveSteps = stepsPairedDays.filter((d) => d.biometric.steps >= 7500);
+  const belowSteps = stepsPairedDays.filter((d) => d.biometric.steps < 7500);
   const aboveStepsAvg =
     aboveSteps.length > 0
       ? Number(
@@ -441,8 +510,8 @@ export function computeAnalytics(
       : null;
 
   let peakStepsDay: CorrelationStats['peakSyncDay'] = null;
-  if (pairedDays.length > 0) {
-    const best = [...pairedDays].sort(
+  if (stepsPairedDays.length > 0) {
+    const best = [...stepsPairedDays].sort(
       (a, b) =>
         (b.avgMood ?? 0) + b.biometric.steps / 5000 - ((a.avgMood ?? 0) + a.biometric.steps / 5000)
     )[0];
@@ -455,22 +524,23 @@ export function computeAnalytics(
 
   const stepsCorrelation: CorrelationStats = {
     r: stepsR,
-    sampleCount: pairedDays.length,
-    strengthLabel: strengthLabel(stepsR),
+    sampleCount: stepsPairedDays.length,
+    strengthLabel: !stepsActive ? 'Sensor paused' : strengthLabel(stepsR),
     thresholdLabel: '≥ 7,500 Steps',
     aboveAvg: aboveStepsAvg,
     belowAvg: belowStepsAvg,
     liftDelta: stepsLift,
     peakSyncDay: peakStepsDay,
-    patternNote:
-      pairedDays.length < 3
-        ? `Log mood check-ins on at least 3 paired days in this window to compute daily step correlation (${pairedDays.length}/3 days paired).`
+    patternNote: !stepsActive
+      ? 'Step count tracking is currently paused in Settings → Devices. Resume Step tracking to compute movement correlations.'
+      : stepsPairedDays.length < 3
+        ? `Log mood check-ins on at least 3 paired days in this window to compute daily step correlation (${stepsPairedDays.length}/3 days paired).`
         : stepsLift !== null && stepsLift > 0.15
           ? `Days above 7,500 wearable steps averaged ${aboveStepsAvg?.toFixed(1)}/5.0 mood (+${stepsLift.toFixed(2)} lift vs. lower-movement days), pointing to movement as a reliable mood buffer.`
           : stepsLift === null
             ? aboveStepsAvg !== null
-              ? `All ${pairedDays.length} paired days reached 7,500+ steps (${aboveStepsAvg.toFixed(1)}/5.0 avg mood); no lower-step days to contrast yet.`
-              : `All ${pairedDays.length} paired days stayed below 7,500 steps (${belowStepsAvg?.toFixed(1) ?? '—'}/5.0 avg mood).`
+              ? `All ${stepsPairedDays.length} paired days reached 7,500+ steps (${aboveStepsAvg.toFixed(1)}/5.0 avg mood); no lower-step days to contrast yet.`
+              : `All ${stepsPairedDays.length} paired days stayed below 7,500 steps (${belowStepsAvg?.toFixed(1) ?? '—'}/5.0 avg mood).`
             : `Step volume showed a mild relationship with mood valence (r = ${(stepsR ?? 0).toFixed(2)}) over the ${rangeDays}-day window; restorative pacing mattered alongside total steps.`,
   };
 
@@ -552,6 +622,9 @@ export function computeAnalytics(
     rangeLabel,
     hasMoodData,
     hasBiometricData,
+    hasSleepData,
+    hasHrData,
+    hasStepsData,
     activeStreak,
     avgScore,
     avgStateLabel,
@@ -584,6 +657,7 @@ export function computeAnalytics(
 
 export interface TherapistSummaryOptions {
   deviceName?: string | null;
+  displayName?: string | null;
   sensors?: {
     heartRateHrv: boolean;
     sleep: boolean;
@@ -597,8 +671,9 @@ export function buildTherapistSummaryText(
   options?: TherapistSummaryOptions
 ): string {
   const rangeDateKeys = new Set(analytics.dailySeries.map((d) => d.dateKey));
-  const recentNotes = entries
+  const recentNotes = [...entries]
     .filter((e) => rangeDateKeys.has(e.dateKey) && e.note.trim().length > 0)
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
     .slice(0, 6)
     .map(
       (e) =>
@@ -623,28 +698,34 @@ export function buildTherapistSummaryText(
         : 'WEARABLE TELEMETRY';
   const sensors = options?.sensors ?? { heartRateHrv: true, sleep: true, steps: true };
 
-  const sleepLine = !analytics.hasBiometricData
-    ? `• Mean Sleep: No synced data in window`
-    : !sensors.sleep
-      ? `• Mean Sleep: Sensor paused in Devices Settings (saved avg ${analytics.avgSleepHours.toFixed(1)}h)`
+  const sleepLine = !sensors.sleep
+    ? `• Mean Sleep: Sensor paused in Devices Settings`
+    : !analytics.hasSleepData
+      ? `• Mean Sleep: No synced data in window`
       : `• Mean Sleep: ${analytics.avgSleepHours.toFixed(1)}h (Quality ${analytics.avgSleepQuality}/100)`;
 
-  const hrvHrLine = !analytics.hasBiometricData
-    ? `• Mean Est. HRV / Resting HR: No synced data in window`
-    : !sensors.heartRateHrv
-      ? `• Mean Est. HRV / Resting HR: Sensor paused in Devices Settings (saved avg ${analytics.avgHrvMs} ms | ${analytics.avgRestingHr} bpm)`
+  const hrvHrLine = !sensors.heartRateHrv
+    ? `• Mean Est. HRV / Resting HR: Sensor paused in Devices Settings`
+    : !analytics.hasHrData
+      ? `• Mean Est. HRV / Resting HR: No synced data in window`
       : `• Mean Est. HRV: ${analytics.avgHrvMs} ms | Mean Resting HR: ${analytics.avgRestingHr} bpm`;
 
   const sleepCorrLine = !sensors.sleep
-    ? `• Sleep–Mood Correlation: Sleep sensor paused (${analytics.sleepCorrelation.r !== null ? `saved r = ${analytics.sleepCorrelation.r.toFixed(2)}` : 'uncalibrated'})`
+    ? `• Sleep–Mood Correlation: Sleep sensor paused`
     : `• Sleep–Mood Correlation: ${analytics.sleepCorrelation.r !== null ? `r = ${analytics.sleepCorrelation.r.toFixed(2)} (${analytics.sleepCorrelation.strengthLabel})` : 'Need ≥ 3 paired days'}`;
 
   const stepsCorrLine = !sensors.steps
-    ? `• Steps–Mood Correlation: Steps sensor paused (${analytics.stepsCorrelation.r !== null ? `saved r = ${analytics.stepsCorrelation.r.toFixed(2)}` : 'uncalibrated'})`
+    ? `• Steps–Mood Correlation: Steps sensor paused`
     : `• Steps–Mood Correlation: ${analytics.stepsCorrelation.r !== null ? `r = ${analytics.stepsCorrelation.r.toFixed(2)} (${analytics.stepsCorrelation.strengthLabel})` : 'Need ≥ 3 paired days'}`;
+
+  const clientLine =
+    options?.displayName && options.displayName.trim()
+      ? `Client: ${options.displayName.trim()}`
+      : null;
 
   return [
     `WELLBE+ CLINICAL WELL-BEING OVERVIEW`,
+    ...(clientLine ? [clientLine] : []),
     `Period: ${analytics.rangeLabel} (${analytics.rangeDays}-Day Window)`,
     `Generated: ${new Date().toLocaleString()}`,
     ``,
@@ -654,8 +735,8 @@ export function buildTherapistSummaryText(
     `• Emotional Variability: ${analytics.stdDev !== null ? `±${analytics.stdDev.toFixed(2)} SD (${analytics.stabilityShiftLabel}; range ${analytics.minRangeScore?.toFixed(1)}–${analytics.maxRangeScore?.toFixed(1)})` : 'Insufficient data'}`,
     `• Day Steadiness: ${analytics.steadyDaysCount} Steady days vs. ${analytics.highSwingDaysCount} High-Swing days`,
     ``,
-    `2. WEARABLE BIOMETRIC & RESILIENCE CONTEXT (${deviceTag})`,
-    `• Burnout Resilience Index: ${analytics.burnoutScore}/100 (${analytics.burnoutZone})`,
+    `2. WEARABLE BIOMETRIC & STRAIN CONTEXT (${deviceTag})`,
+    `• Autonomic Strain Index: ${analytics.burnoutScore !== null ? `${analytics.burnoutScore}/100 (${analytics.burnoutZone})` : 'Uncalibrated (log mood check-ins or resume biometric sync)'}`,
     sleepLine,
     hrvHrLine,
     sleepCorrLine,
@@ -703,10 +784,10 @@ export function downloadFile(filename: string, content: string, mimeType: string
 
 export function entriesToCsv(entries: MoodEntry[]): string {
   const header = ['ID', 'Timestamp', 'Date', 'Window', 'Emotion', 'Quadrant', 'Bucket', 'Score', 'Tags', 'Source', 'Note'];
-  // Neutralize spreadsheet formula injection (including leading-whitespace & control prefixes) before quoting
+  // Neutralize spreadsheet formula injection (including any leading whitespace & control prefixes) before quoting
   const escape = (raw: unknown) => {
     const normalized = String(raw ?? '').replace(/\0/g, '').replace(/\r\n/g, '\n');
-    const neutralized = /^(?:[\t\r\n ]*[=+\-@]|[\t\r])/.test(normalized)
+    const neutralized = /^(?:\s*[=+\-@]|[\t\r])/.test(normalized)
       ? `'${normalized}`
       : normalized;
     return `"${neutralized.replace(/"/g, '""')}"`;

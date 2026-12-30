@@ -224,10 +224,14 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
                 initial={false}
                 animate={{
                   x: pillRect.x,
-                  width: pillRect.width,
+                  scaleX: pillRect.width / 96,
                 }}
                 transition={fastSpring}
-                style={{ borderRadius: 18 }}
+                style={{
+                  width: 96,
+                  transformOrigin: '0 50%',
+                  borderRadius: 18,
+                }}
               />
             )}
             {CAPSULE_NAV_TABS.map((tab, idx) => {
@@ -247,8 +251,8 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
                   aria-selected={isActive}
                   aria-controls={`tabpanel-${tab.id}`}
                   aria-current={isActive ? 'page' : undefined}
-                  aria-label={isActive ? undefined : accessibleName}
-                  title={isActive ? undefined : accessibleName}
+                  aria-label={accessibleName}
+                  title={isActive && !plainLanguage ? undefined : accessibleName}
                   tabIndex={locked ? -1 : isActive ? 0 : -1}
                   aria-disabled={locked || undefined}
                   data-active={isActive ? 'true' : 'false'}

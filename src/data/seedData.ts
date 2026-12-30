@@ -40,6 +40,7 @@ function makeTimestamp(
  * and ranked context triggers work richly immediately on first visit or demo reset.
  */
 export function buildSeedData(): { entries: MoodEntry[]; biometrics: DailyBiometrics[] } {
+  const anchorNow = new Date();
   const entries: MoodEntry[] = [];
   const biometrics: DailyBiometrics[] = [];
 
@@ -53,7 +54,7 @@ export function buildSeedData(): { entries: MoodEntry[]; biometrics: DailyBiomet
     source: 'app' | 'watch' = 'app'
   ) => {
     const def = ALL_EMOTIONS_MAP[emotionId] ?? STEADY_EMOTION;
-    const { iso, dateKey } = makeTimestamp(daysAgo, hour, minute);
+    const { iso, dateKey } = makeTimestamp(daysAgo, hour, minute, anchorNow);
     entries.push({
       id: `seed-${daysAgo}-${hour}-${minute}-${emotionId}`,
       timestamp: iso,
@@ -108,20 +109,12 @@ export function buildSeedData(): { entries: MoodEntry[]; biometrics: DailyBiomet
   pushEntry(1, 17, 50, 'content', ['Movement', 'Rest'], 'Took a 20-minute decompressing walk without headphones.', 'app');
   pushEntry(1, 21, 20, 'calm', ['Rest', 'Sleep'], 'Completed Evening Wind-Down sequence before bed.', 'app');
 
-  // Day 0 (Today) — clamped so early-morning loads never place demo entries in the future
-  const seedNow = new Date();
-  const seedNowMins = seedNow.getHours() * 60 + seedNow.getMinutes();
+  // Day 0 (Today) — clamped so early-morning or midnight loads stay realistic and future-free
+  const seedNowMins = anchorNow.getHours() * 60 + anchorNow.getMinutes();
   const day0FirstMins =
     seedNowMins >= 15
       ? Math.min(8 * 60 + 35, seedNowMins - 15)
       : Math.max(0, seedNowMins - 2);
-  const day0SecondMins =
-    seedNowMins >= 2
-      ? Math.max(
-          day0FirstMins + (day0FirstMins < seedNowMins ? 1 : 0),
-          Math.min(10 * 60 + 10, seedNowMins - 1)
-        )
-      : seedNowMins;
   pushEntry(
     0,
     Math.floor(day0FirstMins / 60),
@@ -131,15 +124,21 @@ export function buildSeedData(): { entries: MoodEntry[]; biometrics: DailyBiomet
     'Woke feeling clear-headed after 7.4h sleep.',
     'watch'
   );
-  pushEntry(
-    0,
-    Math.floor(day0SecondMins / 60),
-    day0SecondMins % 60,
-    'steady',
-    ['Focus', 'Work'],
-    'Settled into morning planning with steady pacing.',
-    'app'
-  );
+  if (seedNowMins >= 30) {
+    const day0SecondMins = Math.max(
+      day0FirstMins + 5,
+      Math.min(10 * 60 + 10, seedNowMins - 1)
+    );
+    pushEntry(
+      0,
+      Math.floor(day0SecondMins / 60),
+      day0SecondMins % 60,
+      'steady',
+      ['Focus', 'Work'],
+      'Settled into morning planning with steady pacing.',
+      'app'
+    );
+  }
 
   // Days 7 to 29 ago (for 30D analytics richness)
   const historicalTemplates: Array<{
@@ -165,7 +164,12 @@ export function buildSeedData(): { entries: MoodEntry[]; biometrics: DailyBiomet
     const t2 = historicalTemplates[(d + 4) % historicalTemplates.length];
     pushEntry(d, t1.hour, 15, t1.emotionId, t1.tags, t1.note, t1.source);
     if (d % 2 === 0) {
-      pushEntry(d, (t2.hour + 6) % 22 || 19, 30, t2.emotionId, t2.tags, t2.note, t2.source);
+      // Keep template timestamp aligned with its daytime/evening window instead of wrapping past midnight into 4–5 AM
+      let secondHour = t2.hour;
+      if (secondHour === t1.hour) {
+        secondHour = secondHour < 18 ? secondHour + 3 : secondHour - 2;
+      }
+      pushEntry(d, secondHour, 30, t2.emotionId, t2.tags, t2.note, t2.source);
     }
   }
 
@@ -187,8 +191,15 @@ export function buildSeedData(): { entries: MoodEntry[]; biometrics: DailyBiomet
     { sleepHours: 7.4, sleepQuality: 82, hrvMs: 52, restingHr: 62, steps: 5890 }, // Today (Optimal HRV)
   ];
 
-  const bioNoonAnchor = new Date();
-  bioNoonAnchor.setHours(12, 0, 0, 0);
+  const bioNoonAnchor = new Date(
+    anchorNow.getFullYear(),
+    anchorNow.getMonth(),
+    anchorNow.getDate(),
+    12,
+    0,
+    0,
+    0
+  );
   for (let daysAgo = 29; daysAgo >= 0; daysAgo--) {
     const d = new Date(bioNoonAnchor);
     d.setDate(d.getDate() - daysAgo);

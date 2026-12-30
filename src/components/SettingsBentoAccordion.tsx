@@ -65,19 +65,45 @@ export const SettingsBentoAccordion: React.FC<SettingsBentoAccordionProps> = ({
       return;
     }
 
-    if (!wasOpen && isOpen && cardRef.current) {
+    if (!wasOpen && isOpen && cardRef.current && panelRef.current) {
       const prefersReduced = a11y.reduceMotion || safePrefersReducedMotion();
       const behavior: ScrollBehavior = prefersReduced ? 'auto' : 'smooth';
-      const timer = window.setTimeout(
-        () => {
-          cardRef.current?.scrollIntoView({
-            block: 'nearest',
-            behavior,
-          });
-        },
-        prefersReduced ? 0 : 40
-      );
-      return () => window.clearTimeout(timer);
+      const panelEl = panelRef.current;
+      let done = false;
+      let fallbackTimer: number | null = null;
+
+      const performScroll = () => {
+        if (done) return;
+        done = true;
+        if (fallbackTimer !== null) {
+          window.clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        panelEl.removeEventListener('transitionend', handleTransitionEnd);
+        cardRef.current?.scrollIntoView({
+          block: 'nearest',
+          behavior,
+        });
+      };
+
+      const handleTransitionEnd = (e: TransitionEvent) => {
+        if (e.target === panelEl) {
+          performScroll();
+        }
+      };
+
+      if (prefersReduced) {
+        performScroll();
+        return;
+      }
+
+      panelEl.addEventListener('transitionend', handleTransitionEnd);
+      fallbackTimer = window.setTimeout(performScroll, 280);
+      return () => {
+        done = true;
+        panelEl.removeEventListener('transitionend', handleTransitionEnd);
+        if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      };
     }
   }, [isOpen, a11y.reduceMotion]);
 

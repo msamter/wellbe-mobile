@@ -29,6 +29,10 @@ let activeAudioFadeRaf: number | null = null;
 let activeAudioResolve: ((played: boolean) => void) | null = null;
 let activeFetchAbort: AbortController | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let activeUtteranceTimer: number | null = null;
+
+const STUDIO_TTS_TIMEOUT_MS = 2500;
+const MAX_VOICE_CHARS = 1200;
 
 function flushPendingRevokes(): void {
   if (PENDING_REVOKE_URLS.size === 0) return;
@@ -85,10 +89,10 @@ const PREFERRED_FEMALE_VOICE_PATTERNS: RegExp[] = [
 
 /** Known male voice names to strictly avoid when selecting a browser fallback voice */
 const MALE_VOICE_PATTERN =
-  /\b(male|man|david|mark|george|daniel|alex|fred|guy|ryan|christopher|eric|matthew|tom|aaron|arthur|albert|bruce|ralph|reed|rocko|eddy|grandpa|junior|oliver|james|ryan|brian|joey|justin|russell|liam|william|thomas|rishi|gordon|lee|malcolm|martin|nicky|stefan|richard|sean)\b/i;
+  /\b(male|man|david|mark|george|daniel|alex|fred|guy|ryan|christopher|eric|matthew|tom|aaron|arthur|albert|bruce|ralph|reed|rocko|eddy|grandpa|junior|oliver|james|brian|joey|justin|russell|liam|william|thomas|rishi|gordon|lee|malcolm|martin|nicky|stefan|richard|sean)\b/i;
 
 function normalizeText(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  return text.replace(/\s+/g, ' ').trim().slice(0, MAX_VOICE_CHARS);
 }
 
 function base64ToBlobUrl(base64: string, mimeType: string): string {
@@ -146,8 +150,12 @@ async function fetchStudioVoiceUrl(
 
   const promise = (async () => {
     const reqAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const onCallerAbort = () => reqAbort?.abort();
+    if (signal && reqAbort) {
+      signal.addEventListener('abort', onCallerAbort, { once: true });
+    }
     const timeoutId =
-      reqAbort !== null ? window.setTimeout(() => reqAbort.abort(), 15000) : null;
+      reqAbort !== null ? window.setTimeout(() => reqAbort.abort(), STUDIO_TTS_TIMEOUT_MS) : null;
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
@@ -165,6 +173,7 @@ async function fetchStudioVoiceUrl(
       return null;
     } finally {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onCallerAbort);
       IN_FLIGHT_FETCHES.delete(cacheKey);
     }
   })();
@@ -256,14 +265,14 @@ function pickCalmFemaleBrowserVoice(
     if (match) return match;
   }
 
-  // 2. Otherwise pick any non-male natural/local English voice
+  // 2. Otherwise pick any non-male natural/local voice
   const nonMale = pool.filter((v) => !MALE_VOICE_PATTERN.test(v.name));
   if (nonMale.length > 0) {
     const natural = nonMale.find((v) => /natural|neural|enhanced|premium/i.test(v.name));
     return natural ?? nonMale[0];
   }
 
-  return pool[0] ?? null;
+  return null;
 }
 
 /** Immediately stop any active voiceover playback (studio audio or Web Speech) */
@@ -280,6 +289,11 @@ export function stopCalmVoice(): void {
     activeAudioFadeRaf = null;
   }
 
+  if (activeUtteranceTimer !== null) {
+    window.clearTimeout(activeUtteranceTimer);
+    activeUtteranceTimer = null;
+  }
+
   if (activeAudio) {
     try {
       activeAudio.pause();
@@ -287,6 +301,8 @@ export function stopCalmVoice(): void {
       activeAudio.onended = null;
       activeAudio.onerror = null;
       activeAudio.onplay = null;
+      activeAudio.removeAttribute('src');
+      activeAudio.load();
     } catch {
       // Ignore media pause errors
     }
@@ -427,11 +443,18 @@ export async function speakCalmFemaleVoice(
   const voices = await getAvailableVoices();
   if (myToken !== activeToken) return;
 
+  const femaleVoice = pickCalmFemaleBrowserVoice(voices);
+  if (voices.length > 0 && !femaleVoice) {
+    options.onError?.(
+      'Calm female browser voice unavailable right now; follow the visual cues.'
+    );
+    return;
+  }
+
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     activeUtterance = utter;
-    const femaleVoice = pickCalmFemaleBrowserVoice(voices);
     if (femaleVoice) {
       utter.voice = femaleVoice;
       utter.lang = femaleVoice.lang || 'en-US';
@@ -443,14 +466,39 @@ export async function speakCalmFemaleVoice(
     utter.pitch = profile === 'sanctuary' ? 1.02 : 1.06;
     utter.volume = profile === 'sanctuary' ? 0.84 : 0.92;
 
+    if (activeUtteranceTimer !== null) {
+      window.clearTimeout(activeUtteranceTimer);
+      activeUtteranceTimer = null;
+    }
+    activeUtteranceTimer = window.setTimeout(() => {
+      activeUtteranceTimer = null;
+      if (activeUtterance === utter) {
+        activeUtterance = null;
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancel error on timeout cleanup
+        }
+        if (myToken === activeToken) options.onEnd?.();
+      }
+    }, 18000);
+
     utter.onstart = () => {
       if (myToken === activeToken) options.onStart?.();
     };
     utter.onend = () => {
+      if (activeUtteranceTimer !== null) {
+        window.clearTimeout(activeUtteranceTimer);
+        activeUtteranceTimer = null;
+      }
       if (activeUtterance === utter) activeUtterance = null;
       if (myToken === activeToken) options.onEnd?.();
     };
     utter.onerror = (ev) => {
+      if (activeUtteranceTimer !== null) {
+        window.clearTimeout(activeUtteranceTimer);
+        activeUtteranceTimer = null;
+      }
       if (activeUtterance === utter) activeUtterance = null;
       if (myToken !== activeToken) return;
       if (ev.error === 'canceled' || ev.error === 'interrupted') return;
@@ -459,6 +507,10 @@ export async function speakCalmFemaleVoice(
 
     window.speechSynthesis.speak(utter);
   } catch {
+    if (activeUtteranceTimer !== null) {
+      window.clearTimeout(activeUtteranceTimer);
+      activeUtteranceTimer = null;
+    }
     if (myToken === activeToken) {
       options.onError?.('Audio output unavailable. Follow visual pacing.');
     }

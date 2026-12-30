@@ -388,37 +388,12 @@ export function useViewportEdgeRecession(
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     const resizeObserver = new ResizeObserver(() => {
+      needsNodeRefresh = true;
       needsMetricsRefresh = true;
       if (optionsRef.current.disabled || document.hidden) return;
       scheduleFrame();
     });
     resizeObserver.observe(container);
-
-    const hasRecedeNodeInList = (nodes: NodeList): boolean => {
-      for (let i = 0; i < nodes.length; i += 1) {
-        const node = nodes[i];
-        if (node.nodeType === 1) {
-          const el = node as Element;
-          if (el.hasAttribute('data-edge-recede') || el.querySelector('[data-edge-recede]') !== null) {
-            return true;
-          }
-        }
-      }
-      return false;
-    };
-
-    const mutationObserver = new MutationObserver((mutations) => {
-      if (optionsRef.current.disabled || document.hidden || needsNodeRefresh) return;
-      for (let i = 0; i < mutations.length; i += 1) {
-        const m = mutations[i];
-        if (hasRecedeNodeInList(m.addedNodes) || hasRecedeNodeInList(m.removedNodes)) {
-          needsNodeRefresh = true;
-          scheduleFrame();
-          return;
-        }
-      }
-    });
-    mutationObserver.observe(container, { childList: true, subtree: true });
 
     const rootAttrObserver = new MutationObserver(() => {
       scheduleFullRecalc();
@@ -438,7 +413,6 @@ export function useViewportEdgeRecession(
       document.removeEventListener('visibilitychange', onVisibilityChange);
       cleanupMotionListener();
       resizeObserver.disconnect();
-      mutationObserver.disconnect();
       rootAttrObserver.disconnect();
       syncEdgeVeils(false, false);
       clearAllNodes();

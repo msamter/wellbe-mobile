@@ -1,19 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Download,
   FileJson,
   FileSpreadsheet,
   MoreHorizontal,
+  Pencil,
   RotateCcw,
+  Search,
   Trash2,
   Undo2,
   Watch,
+  X,
 } from 'lucide-react';
-import { AppSettings, MoodBucket, MoodEntry } from '../types/wellbe';
-import { MOOD_BUCKETS, toLocalDateKey } from '../data/wellbeData';
+import { AppSettings, ContextTag, MoodBucket, MoodEntry } from '../types/wellbe';
+import { CONTEXT_TAGS, MOOD_BUCKETS, toLocalDateKey } from '../data/wellbeData';
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { downloadFile, entriesToCsv } from '../utils/analytics';
@@ -34,6 +38,7 @@ interface LogTabProps {
   entries: MoodEntry[];
   settings: AppSettings;
   onDeleteEntry: (id: string) => void;
+  onUpdateEntry?: (id: string, tags: ContextTag[], note: string) => void;
   onClearAll: () => void;
   onResetDemoData: () => void;
   onOpenQuickCheckIn: () => void;
@@ -46,7 +51,7 @@ const FILTER_OPTIONS: Array<{ id: 'all' | MoodBucket; label: string; shortLabel:
 ];
 
 const LONG_NOTE_THRESHOLD = 78;
-const INLINE_UNDO_DURATION_MS = 3000;
+const INLINE_UNDO_DURATION_MS = 5500;
 const LOG_SPOTLIGHT_START_DELAY_MS = 90;
 const LOG_SPOTLIGHT_FONT_DELAY_MS = 280;
 const LOG_SPOTLIGHT_FONT_FALLBACK_MS = 680;
@@ -89,6 +94,9 @@ interface MoodLogRowProps {
   onToggleExpandNote: (id: string) => void;
   onStartPendingDelete: (entry: MoodEntry) => void;
   onUndoPendingDelete: (entry: MoodEntry) => void;
+  onPausePendingDelete: (id: string, reason: 'hover' | 'focus') => void;
+  onResumePendingDelete: (id: string, reason: 'hover' | 'focus') => void;
+  onSaveEdit?: (id: string, tags: ContextTag[], note: string) => void;
 }
 
 const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
@@ -112,7 +120,32 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
     onToggleExpandNote,
     onStartPendingDelete,
     onUndoPendingDelete,
+    onPausePendingDelete,
+    onResumePendingDelete,
+    onSaveEdit,
   }) => {
+    const [isEditing, setIsEditing] = useState(false);
+    const [draftTags, setDraftTags] = useState<ContextTag[]>(() =>
+      entry.tags.filter((t): t is ContextTag =>
+        (CONTEXT_TAGS as readonly string[]).includes(t)
+      )
+    );
+    const [draftNote, setDraftNote] = useState(entry.note ?? '');
+
+    useEffect(() => {
+      setIsEditing(false);
+      setDraftTags(
+        entry.tags.filter((t): t is ContextTag =>
+          (CONTEXT_TAGS as readonly string[]).includes(t)
+        )
+      );
+      setDraftNote(entry.note ?? '');
+    }, [entry.id, entry.tags, entry.note]);
+
+    useEffect(() => {
+      if (isPendingDelete) setIsEditing(false);
+    }, [isPendingDelete]);
+
     const qStyle = getQuadrantStyle(entry.quadrant);
     const secondaryQStyle =
       entry.isBlended && entry.secondaryQuadrant
@@ -159,6 +192,31 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
         } as React.CSSProperties)
       : undefined;
 
+    const handleToggleDraftTag = (tag: ContextTag) => {
+      setDraftTags((prev) =>
+        prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+      );
+    };
+
+    const handleSaveInlineEdit = (e: React.FormEvent) => {
+      e.preventDefault();
+      onSaveEdit?.(entry.id, draftTags, draftNote.trim());
+      setIsEditing(false);
+    };
+
+    const rowInteractionProps = isPendingDelete
+      ? {
+          onMouseEnter: () => onPausePendingDelete(entry.id, 'hover'),
+          onMouseLeave: () => onResumePendingDelete(entry.id, 'hover'),
+          onFocusCapture: () => onPausePendingDelete(entry.id, 'focus'),
+          onBlurCapture: (e: React.FocusEvent<HTMLElement>) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              onResumePendingDelete(entry.id, 'focus');
+            }
+          },
+        }
+      : {};
+
     const rowInner = (
       <>
         {/* Material 3 Expressive Top-to-Bottom Tonal Wave Sheen (sweeps softly across each row in cascade order) */}
@@ -187,7 +245,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
 
         <div
           className={`relative z-[1] flex min-w-0 flex-1 items-start gap-2.5 transition-opacity duration-150 sm:gap-3 ${
-            isPendingDelete ? 'opacity-50' : 'opacity-100'
+            isPendingDelete ? 'opacity-75' : 'opacity-100'
           }`}
         >
           {/* RULER Quadrant Icon Box with pure-CSS GPU hover morph (zero React re-renders) */}
@@ -294,112 +352,217 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
               )}
             </div>
 
-            {/* Optional Context Tags */}
-            {cleanTags.length > 0 && (
-              <p className="text-xs font-normal text-[var(--ink-muted)]">
-                {cleanTags.join(' · ')}
-              </p>
-            )}
-
-            {/* Optional Note Line (Expandable for Long Notes) */}
-            {hasNote && (
-              <div className="flex items-start gap-1.5">
-                <p
-                  className={`wb-prose min-w-0 flex-1 select-text text-xs leading-relaxed text-[var(--ink-secondary)] ${
-                    isNoteExpanded || !isLongNote || readingComfort
-                      ? 'break-words [overflow-wrap:anywhere]'
-                      : 'truncate'
-                  }`}
-                >
-                  {entry.note}
-                </p>
-                {isLongNote && !readingComfort && (
-                  <button
-                    type="button"
-                    data-no-drag-scroll="true"
-                    onClick={() => onToggleExpandNote(entry.id)}
-                    aria-expanded={isNoteExpanded}
-                    aria-label={
-                      isNoteExpanded
-                        ? `Collapse note for ${entry.emotionLabel}`
-                        : `Expand note for ${entry.emotionLabel}`
-                    }
-                    className="-my-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
-                  >
-                    <span>{isNoteExpanded ? 'Less' : 'More'}</span>
-                    {isNoteExpanded ? (
-                      <ChevronUp className="h-3 w-3" />
-                    ) : (
-                      <ChevronDown className="h-3 w-3" />
-                    )}
-                  </button>
+            {isEditing ? (
+              <form
+                onSubmit={handleSaveInlineEdit}
+                data-no-drag-scroll="true"
+                className="mt-2 space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5"
+              >
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Edit context tags">
+                  {CONTEXT_TAGS.map((tag) => {
+                    const active = draftTags.includes(tag);
+                    return (
+                      <ExpressiveChip
+                        key={tag}
+                        label={tag}
+                        selected={active}
+                        onClick={() => handleToggleDraftTag(tag)}
+                        toneStyle={{
+                          backgroundColor: active
+                            ? 'var(--accent-primary)'
+                            : 'var(--surface-card)',
+                          color: active ? 'var(--accent-primary-ink)' : 'var(--ink-primary)',
+                          border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <label htmlFor={`log-edit-note-${entry.id}`} className="sr-only">
+                    Note for {entry.emotionLabel}
+                  </label>
+                  <input
+                    id={`log-edit-note-${entry.id}`}
+                    type="text"
+                    maxLength={280}
+                    value={draftNote}
+                    onChange={(e) => setDraftNote(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setIsEditing(false);
+                      }
+                    }}
+                    placeholder="Add a brief note..."
+                    className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                  />
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <ExpressiveButton
+                      variant="outlined"
+                      size="md"
+                      onClick={() => setIsEditing(false)}
+                    >
+                      Cancel
+                    </ExpressiveButton>
+                    <ExpressiveButton
+                      type="submit"
+                      variant="filled"
+                      size="md"
+                      leadingIcon={<Check className="h-3.5 w-3.5" />}
+                    >
+                      Save
+                    </ExpressiveButton>
+                  </div>
+                </div>
+              </form>
+            ) : (
+              <>
+                {/* Optional Context Tags */}
+                {cleanTags.length > 0 && (
+                  <p className="text-xs font-normal text-[var(--ink-muted)]">
+                    {cleanTags.join(' · ')}
+                  </p>
                 )}
-              </div>
+
+                {/* Optional Note Line (Expandable for Long Notes) */}
+                {hasNote && (
+                  <div className="flex items-start gap-1.5">
+                    <p
+                      className={`wb-prose min-w-0 flex-1 select-text text-xs leading-relaxed text-[var(--ink-secondary)] ${
+                        isNoteExpanded || !isLongNote || readingComfort
+                          ? 'break-words [overflow-wrap:anywhere]'
+                          : 'truncate'
+                      }`}
+                    >
+                      {entry.note}
+                    </p>
+                    {isLongNote && !readingComfort && (
+                      <button
+                        type="button"
+                        data-no-drag-scroll="true"
+                        onClick={() => onToggleExpandNote(entry.id)}
+                        aria-expanded={isNoteExpanded}
+                        aria-label={
+                          isNoteExpanded
+                            ? `Collapse note for ${entry.emotionLabel}`
+                            : `Expand note for ${entry.emotionLabel}`
+                        }
+                        className="-my-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                      >
+                        <span>{isNoteExpanded ? 'Less' : 'More'}</span>
+                        {isNoteExpanded ? (
+                          <ChevronUp className="h-3 w-3" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
 
-        {isPendingDelete ? (
-          plainLanguage ? (
-            <ExpressiveButton
-              variant="tonal"
-              size="md"
-              selected
-              data-no-drag-scroll="true"
-              onClick={() => onUndoPendingDelete(entry)}
-              leadingIcon={<Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
-              aria-label={`Undo delete for ${entry.emotionLabel} entry at ${timeStr}`}
-              title="Undo delete"
-              className="relative z-[1]"
-            >
-              Undo
-            </ExpressiveButton>
+        <div className="relative z-[1] flex shrink-0 items-center gap-1">
+          {isPendingDelete ? (
+            plainLanguage ? (
+              <ExpressiveButton
+                variant="tonal"
+                size="md"
+                selected
+                data-no-drag-scroll="true"
+                onClick={() => onUndoPendingDelete(entry)}
+                leadingIcon={<Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                aria-label={`Undo delete for ${entry.emotionLabel} entry at ${timeStr}`}
+                title="Undo delete"
+                className="relative z-[1]"
+              >
+                Undo
+              </ExpressiveButton>
+            ) : (
+              <ExpressiveIconButton
+                variant="filled"
+                toggled
+                size={44}
+                data-no-drag-scroll="true"
+                onClick={() => onUndoPendingDelete(entry)}
+                ariaLabel={`Undo delete for ${entry.emotionLabel} entry at ${timeStr}`}
+                title="Undo delete"
+                className="relative z-[1]"
+                style={{
+                  backgroundColor: 'var(--brand-accent-soft)',
+                  color: 'var(--brand-accent-text)',
+                  border: '1px solid var(--brand-accent-border)',
+                }}
+              >
+                <Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </ExpressiveIconButton>
+            )
           ) : (
-            <ExpressiveIconButton
-              variant="filled"
-              toggled
-              size={44}
-              data-no-drag-scroll="true"
-              onClick={() => onUndoPendingDelete(entry)}
-              ariaLabel={`Undo delete for ${entry.emotionLabel} entry at ${timeStr}`}
-              title="Undo delete"
-              className="relative z-[1]"
-              style={{
-                backgroundColor: 'var(--brand-accent-soft)',
-                color: 'var(--brand-accent-text)',
-                border: '1px solid var(--brand-accent-border)',
-              }}
-            >
-              <Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </ExpressiveIconButton>
-          )
-        ) : plainLanguage ? (
-          <ExpressiveButton
-            variant="text"
-            size="md"
-            data-no-drag-scroll="true"
-            onClick={() => onStartPendingDelete(entry)}
-            leadingIcon={<Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
-            aria-label={`Delete ${entry.emotionLabel} entry at ${timeStr}`}
-            title="Delete entry"
-            className="relative z-[1] text-[var(--ink-muted)] hover:bg-[var(--q-red-bg)] hover:text-[var(--q-red-fg)]"
-            style={{ color: 'var(--ink-muted)' }}
-          >
-            Delete
-          </ExpressiveButton>
-        ) : (
-          <ExpressiveIconButton
-            variant="standard"
-            size={44}
-            data-no-drag-scroll="true"
-            onClick={() => onStartPendingDelete(entry)}
-            ariaLabel={`Delete ${entry.emotionLabel} entry at ${timeStr}`}
-            title="Delete entry"
-            className="relative z-[1] hover:bg-[var(--q-red-bg)] hover:text-[var(--q-red-fg)]"
-          >
-            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </ExpressiveIconButton>
-        )}
+            <>
+              {onSaveEdit && !isEditing && (
+                plainLanguage ? (
+                  <ExpressiveButton
+                    variant="text"
+                    size="md"
+                    data-no-drag-scroll="true"
+                    onClick={() => setIsEditing(true)}
+                    leadingIcon={<Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                    aria-label={`Edit note and tags for ${entry.emotionLabel} entry at ${timeStr}`}
+                    title="Edit note and tags"
+                    className="text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    Edit
+                  </ExpressiveButton>
+                ) : (
+                  <ExpressiveIconButton
+                    variant="standard"
+                    size={44}
+                    data-no-drag-scroll="true"
+                    onClick={() => setIsEditing(true)}
+                    ariaLabel={`Edit note and tags for ${entry.emotionLabel} entry at ${timeStr}`}
+                    title="Edit note and tags"
+                    className="hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                  >
+                    <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </ExpressiveIconButton>
+                )
+              )}
+              {plainLanguage ? (
+                <ExpressiveButton
+                  variant="text"
+                  size="md"
+                  data-entry-action="delete"
+                  data-no-drag-scroll="true"
+                  onClick={() => onStartPendingDelete(entry)}
+                  leadingIcon={<Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                  aria-label={`Delete ${entry.emotionLabel} entry at ${timeStr}`}
+                  title="Delete entry"
+                  className="text-[var(--ink-muted)] hover:bg-[var(--q-red-bg)] hover:text-[var(--q-red-fg)]"
+                  style={{ color: 'var(--ink-muted)' }}
+                >
+                  Delete
+                </ExpressiveButton>
+              ) : (
+                <ExpressiveIconButton
+                  variant="standard"
+                  size={44}
+                  data-entry-action="delete"
+                  data-no-drag-scroll="true"
+                  onClick={() => onStartPendingDelete(entry)}
+                  ariaLabel={`Delete ${entry.emotionLabel} entry at ${timeStr}`}
+                  title="Delete entry"
+                  className="hover:bg-[var(--q-red-bg)] hover:text-[var(--q-red-fg)]"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </ExpressiveIconButton>
+              )}
+            </>
+          )}
+        </div>
       </>
     );
 
@@ -411,6 +574,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
           data-spotlight={isSpotlightActive ? 'active' : 'idle'}
           className={rowClassName}
           style={rowStyle}
+          {...rowInteractionProps}
         >
           {rowInner}
         </article>
@@ -431,6 +595,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
         transition={rowWaveSpring}
         className={rowClassName}
         style={rowStyle}
+        {...rowInteractionProps}
       >
         {rowInner}
       </m.article>
@@ -448,6 +613,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     entries,
     settings,
     onDeleteEntry,
+    onUpdateEntry,
     onClearAll,
     onResetDemoData,
     onOpenQuickCheckIn,
@@ -464,11 +630,13 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       : Boolean(appEffectiveReduceMotion || settings.reduceMotion || a11yReduceMotion);
 
     const [activeBucket, setActiveBucket] = useState<'all' | MoodBucket>('all');
+    const [searchQuery, setSearchQuery] = useState('');
     const [visibleCount, setVisibleCount] = useState<number>(LOG_PAGE_SIZE);
     const [focusedFilterIdx, setFocusedFilterIdx] = useState(0);
     const focusedFilterIdxRef = useRef(0);
     focusedFilterIdxRef.current = focusedFilterIdx;
     const [menuOpen, setMenuOpen] = useState(false);
+    const [menuAlign, setMenuAlign] = useState<'left' | 'right'>('right');
     const [confirmClear, setConfirmClear] = useState(false);
     const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(() => new Set());
     const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(() => new Set());
@@ -485,7 +653,18 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     const menuRef = useRef<HTMLDivElement>(null);
     const menuTriggerRef = useRef<HTMLButtonElement>(null);
     const filterBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
-    const pendingTimersRef = useRef<Map<string, number>>(new Map());
+    const pendingDeadlinesRef = useRef<
+      Map<
+        string,
+        {
+          entryLabel: string;
+          timerId: number | null;
+          remainingMs: number;
+          startedAt: number;
+          pausedReasons: Set<'hover' | 'focus'>;
+        }
+      >
+    >(new Map());
     const pendingDeleteIdsRef = useRef<Set<string>>(pendingDeleteIds);
     pendingDeleteIdsRef.current = pendingDeleteIds;
     const onDeleteEntryRef = useRef(onDeleteEntry);
@@ -547,20 +726,88 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     }, []);
 
     const cancelAllPendingTimers = useCallback(() => {
-      pendingTimersRef.current.forEach((timerId) => {
-        window.clearTimeout(timerId);
+      pendingDeadlinesRef.current.forEach((meta) => {
+        if (meta.timerId !== null) {
+          window.clearTimeout(meta.timerId);
+        }
       });
-      pendingTimersRef.current.clear();
+      pendingDeadlinesRef.current.clear();
     }, []);
+
+    const commitPendingDelete = useCallback(
+      (id: string, entryLabel: string) => {
+        pendingDeadlinesRef.current.delete(id);
+
+        // Transfer keyboard focus off the expiring row so focus never falls back to document.body
+        const activeEl = document.activeElement as HTMLElement | null;
+        const activeRow = activeEl?.closest<HTMLElement>('[data-entry-id]');
+        if (activeRow?.getAttribute('data-entry-id') === id) {
+          const allRows = Array.from(document.querySelectorAll<HTMLElement>('[data-entry-id]'));
+          const idx = allRows.indexOf(activeRow);
+          const fallbackRow =
+            (idx >= 0 && allRows[idx + 1]) || (idx > 0 && allRows[idx - 1]) || null;
+          const nextBtn =
+            fallbackRow?.querySelector<HTMLElement>('[data-entry-action="delete"]') ??
+            fallbackRow?.querySelector<HTMLElement>('button');
+          if (nextBtn) {
+            nextBtn.focus({ preventScroll: true });
+          } else {
+            const targetChip = filterBtnRefs.current[focusedFilterIdxRef.current];
+            const fallbackChip =
+              targetChip && !targetChip.disabled ? targetChip : filterBtnRefs.current[0];
+            fallbackChip?.focus({ preventScroll: true });
+          }
+        }
+
+        setCommittedDeleteIds((prev) => {
+          if (prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.add(id);
+          return next;
+        });
+        setPendingDeleteIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        onDeleteEntryRef.current(id);
+        announcePolite(`Deleted ${entryLabel} entry.`);
+      },
+      [announcePolite]
+    );
+
+    const schedulePendingTimer = useCallback(
+      (id: string, delayMs: number) => {
+        const meta = pendingDeadlinesRef.current.get(id);
+        if (!meta) return;
+        if (meta.timerId !== null) {
+          window.clearTimeout(meta.timerId);
+          meta.timerId = null;
+        }
+        meta.startedAt = Date.now();
+        meta.remainingMs = delayMs;
+        meta.timerId = window.setTimeout(() => {
+          commitPendingDelete(id, meta.entryLabel);
+        }, delayMs);
+      },
+      [commitPendingDelete]
+    );
 
     const handleStartPendingDelete = useCallback(
       (entry: MoodEntry) => {
         const id = entry.id;
-        const existingTimer = pendingTimersRef.current.get(id);
-        if (existingTimer !== undefined) {
-          window.clearTimeout(existingTimer);
-          pendingTimersRef.current.delete(id);
+        const prevMeta = pendingDeadlinesRef.current.get(id);
+        if (prevMeta?.timerId !== null && prevMeta?.timerId !== undefined) {
+          window.clearTimeout(prevMeta.timerId);
         }
+        pendingDeadlinesRef.current.set(id, {
+          entryLabel: entry.emotionLabel,
+          timerId: null,
+          remainingMs: INLINE_UNDO_DURATION_MS,
+          startedAt: Date.now(),
+          pausedReasons: new Set(),
+        });
 
         setPendingDeleteIds((prev) => {
           if (prev.has(id)) return prev;
@@ -570,57 +817,49 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         });
 
         announcePolite(
-          `Deleting ${entry.emotionLabel} in 3 seconds. Press Undo to keep this entry.`
+          `Deleting ${entry.emotionLabel} in 5.5 seconds. Focus or hover row to pause, or press Undo to keep this entry.`
         );
 
-        const timerId = window.setTimeout(() => {
-          pendingTimersRef.current.delete(id);
-
-          // Transfer keyboard focus off the expiring row so focus never falls back to document.body
-          const activeEl = document.activeElement as HTMLElement | null;
-          const activeRow = activeEl?.closest<HTMLElement>('[data-entry-id]');
-          if (activeRow?.getAttribute('data-entry-id') === id) {
-            const allRows = Array.from(document.querySelectorAll<HTMLElement>('[data-entry-id]'));
-            const idx = allRows.indexOf(activeRow);
-            const fallbackRow =
-              (idx >= 0 && allRows[idx + 1]) || (idx > 0 && allRows[idx - 1]) || null;
-            const nextBtn = fallbackRow?.querySelector<HTMLElement>('button');
-            if (nextBtn) {
-              nextBtn.focus({ preventScroll: true });
-            } else {
-              filterBtnRefs.current[focusedFilterIdxRef.current]?.focus({ preventScroll: true });
-            }
-          }
-
-          setCommittedDeleteIds((prev) => {
-            if (prev.has(id)) return prev;
-            const next = new Set(prev);
-            next.add(id);
-            return next;
-          });
-          setPendingDeleteIds((prev) => {
-            if (!prev.has(id)) return prev;
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          });
-          onDeleteEntryRef.current(id);
-          announcePolite(`Deleted ${entry.emotionLabel} entry.`);
-        }, INLINE_UNDO_DURATION_MS);
-
-        pendingTimersRef.current.set(id, timerId);
+        schedulePendingTimer(id, INLINE_UNDO_DURATION_MS);
       },
-      [announcePolite]
+      [announcePolite, schedulePendingTimer]
+    );
+
+    const handlePausePendingDelete = useCallback(
+      (id: string, reason: 'hover' | 'focus') => {
+        const meta = pendingDeadlinesRef.current.get(id);
+        if (!meta) return;
+        const wasPaused = meta.pausedReasons.size > 0;
+        meta.pausedReasons.add(reason);
+        if (!wasPaused && meta.timerId !== null) {
+          window.clearTimeout(meta.timerId);
+          meta.timerId = null;
+          meta.remainingMs = Math.max(900, meta.remainingMs - (Date.now() - meta.startedAt));
+        }
+      },
+      []
+    );
+
+    const handleResumePendingDelete = useCallback(
+      (id: string, reason: 'hover' | 'focus') => {
+        const meta = pendingDeadlinesRef.current.get(id);
+        if (!meta) return;
+        meta.pausedReasons.delete(reason);
+        if (meta.pausedReasons.size === 0 && meta.timerId === null) {
+          schedulePendingTimer(id, Math.max(900, meta.remainingMs));
+        }
+      },
+      [schedulePendingTimer]
     );
 
     const handleUndoPendingDelete = useCallback(
       (entry: MoodEntry) => {
         const id = entry.id;
-        const timerId = pendingTimersRef.current.get(id);
-        if (timerId !== undefined) {
-          window.clearTimeout(timerId);
-          pendingTimersRef.current.delete(id);
+        const meta = pendingDeadlinesRef.current.get(id);
+        if (meta?.timerId !== null && meta?.timerId !== undefined) {
+          window.clearTimeout(meta.timerId);
         }
+        pendingDeadlinesRef.current.delete(id);
         setPendingDeleteIds((prev) => {
           if (!prev.has(id)) return prev;
           const next = new Set(prev);
@@ -632,10 +871,22 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       [announcePolite]
     );
 
+    const handleSaveEntryEdit = useCallback(
+      (id: string, tags: ContextTag[], note: string) => {
+        onUpdateEntry?.(id, tags, note);
+        onNotify('Updated mood entry', tags.length > 0 ? tags.join(' · ') : 'Saved note update');
+        announcePolite('Updated mood entry details.');
+      },
+      [onUpdateEntry, onNotify, announcePolite]
+    );
+
     useEffect(() => {
       return () => {
+        const idsToCommit = Array.from(pendingDeleteIdsRef.current);
+        pendingDeleteIdsRef.current = new Set();
         cancelAllPendingTimers();
         clearSpotlightTimers();
+        idsToCommit.forEach((id) => onDeleteEntryRef.current(id));
       };
     }, [cancelAllPendingTimers, clearSpotlightTimers]);
 
@@ -648,6 +899,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         clearSpotlightTimers();
         setSpotlight(null);
         const idsToCommit = Array.from(pendingDeleteIdsRef.current);
+        pendingDeleteIdsRef.current = new Set();
         cancelAllPendingTimers();
         if (idsToCommit.length > 0) {
           setCommittedDeleteIds((prev) => {
@@ -664,6 +916,20 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     const menuPanelRef = useRef<HTMLDivElement>(null);
     const menuKeyboardTargetRef = useRef<'first' | 'last' | null>(null);
     const confirmCancelBtnRef = useRef<HTMLButtonElement>(null);
+
+    useLayoutEffect(() => {
+      if (!menuOpen) return;
+      const updateAlign = () => {
+        const triggerRect = menuTriggerRef.current?.getBoundingClientRect();
+        if (!triggerRect) return;
+        const menuWidth = menuPanelRef.current?.offsetWidth ?? 256;
+        const wouldOverflowLeft = triggerRect.right - menuWidth < 12;
+        setMenuAlign(wouldOverflowLeft ? 'left' : 'right');
+      };
+      updateAlign();
+      window.addEventListener('resize', updateAlign, { passive: true });
+      return () => window.removeEventListener('resize', updateAlign);
+    }, [menuOpen]);
 
     // Pointer-outside & Escape handler with clean focus return for Export & Data menu
     useEffect(() => {
@@ -754,10 +1020,10 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         return changed ? next : prev;
       });
 
-      pendingTimersRef.current.forEach((timerId, id) => {
+      pendingDeadlinesRef.current.forEach((meta, id) => {
         if (!validIds.has(id)) {
-          window.clearTimeout(timerId);
-          pendingTimersRef.current.delete(id);
+          if (meta.timerId !== null) window.clearTimeout(meta.timerId);
+          pendingDeadlinesRef.current.delete(id);
         }
       });
 
@@ -801,10 +1067,22 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       return counts;
     }, [visibleBaseEntries]);
 
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+
     const filteredEntries = useMemo(() => {
-      if (activeBucket === 'all') return visibleBaseEntries;
-      return visibleBaseEntries.filter((e) => e.bucket === activeBucket);
-    }, [visibleBaseEntries, activeBucket]);
+      const bucketFiltered =
+        activeBucket === 'all'
+          ? visibleBaseEntries
+          : visibleBaseEntries.filter((e) => e.bucket === activeBucket);
+      if (!normalizedSearch) return bucketFiltered;
+      return bucketFiltered.filter((e) => {
+        if (e.emotionLabel.toLowerCase().includes(normalizedSearch)) return true;
+        if (e.quadrantLabel.toLowerCase().includes(normalizedSearch)) return true;
+        if (e.secondaryEmotionLabel?.toLowerCase().includes(normalizedSearch)) return true;
+        if (e.note.toLowerCase().includes(normalizedSearch)) return true;
+        return e.tags.some((t) => t.toLowerCase().includes(normalizedSearch));
+      });
+    }, [visibleBaseEntries, activeBucket, normalizedSearch]);
 
     // Prune deleted entry IDs so seenOnLogIdsRef never grows unbounded across deletes
     useEffect(() => {
@@ -911,7 +1189,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
 
     useEffect(() => {
       setVisibleCount(LOG_PAGE_SIZE);
-    }, [activeBucket]);
+    }, [activeBucket, normalizedSearch]);
 
     const visibleEntries = useMemo(
       () => filteredEntries.slice(0, visibleCount),
@@ -954,13 +1232,27 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     }, []);
 
     const handleFilterKeyDown = (e: React.KeyboardEvent, idx: number) => {
+      const isEnabled = (i: number) => {
+        const opt = FILTER_OPTIONS[i];
+        return !(visibleBaseEntries.length === 0 && opt.id !== 'all');
+      };
+      const enabledIndices = FILTER_OPTIONS.map((_, i) => i).filter(isEnabled);
+      if (enabledIndices.length === 0) return;
+
       let nextIdx = idx;
-      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % FILTER_OPTIONS.length;
-      else if (e.key === 'ArrowLeft')
-        nextIdx = (idx - 1 + FILTER_OPTIONS.length) % FILTER_OPTIONS.length;
-      else if (e.key === 'Home') nextIdx = 0;
-      else if (e.key === 'End') nextIdx = FILTER_OPTIONS.length - 1;
-      else return;
+      if (e.key === 'ArrowRight') {
+        const pos = enabledIndices.indexOf(idx);
+        nextIdx = enabledIndices[(pos + 1) % enabledIndices.length];
+      } else if (e.key === 'ArrowLeft') {
+        const pos = enabledIndices.indexOf(idx);
+        nextIdx = enabledIndices[(pos - 1 + enabledIndices.length) % enabledIndices.length];
+      } else if (e.key === 'Home') {
+        nextIdx = enabledIndices[0];
+      } else if (e.key === 'End') {
+        nextIdx = enabledIndices[enabledIndices.length - 1];
+      } else {
+        return;
+      }
 
       e.preventDefault();
       setFocusedFilterIdx(nextIdx);
@@ -1024,9 +1316,9 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                 Mood Log
               </h1>
               <p className="mt-0.5 text-xs font-normal text-[var(--ink-muted)] tabular-nums sm:text-sm">
-                {activeBucket === 'all'
-                  ? `${entries.length} Check-In${entries.length === 1 ? '' : 's'} Saved`
-                  : `Showing ${filteredEntries.length} of ${entries.length} Saved`}
+                {activeBucket === 'all' && !normalizedSearch
+                  ? `${visibleBaseEntries.length} Check-In${visibleBaseEntries.length === 1 ? '' : 's'} Saved`
+                  : `Showing ${filteredEntries.length} of ${visibleBaseEntries.length} Saved`}
               </p>
             </div>
 
@@ -1101,7 +1393,36 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   aria-labelledby="log-export-menu-trigger"
                   style={{ zIndex: 'var(--z-popover)' }}
                   onKeyDown={(e) => {
-                    if (confirmClear) return;
+                    if (confirmClear) {
+                      if (e.key === 'Tab') {
+                        setMenuOpen(false);
+                        setConfirmClear(false);
+                        return;
+                      }
+                      if (
+                        e.key === 'ArrowLeft' ||
+                        e.key === 'ArrowRight' ||
+                        e.key === 'ArrowUp' ||
+                        e.key === 'ArrowDown'
+                      ) {
+                        e.preventDefault();
+                        const buttons = Array.from(
+                          menuPanelRef.current?.querySelectorAll<HTMLButtonElement>(
+                            '[data-confirm-action]'
+                          ) ?? []
+                        );
+                        if (buttons.length > 0) {
+                          const curIdx = document.activeElement
+                            ? buttons.indexOf(document.activeElement as HTMLButtonElement)
+                            : -1;
+                          const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+                          buttons[(curIdx + dir + buttons.length) % buttons.length]?.focus({
+                            preventScroll: true,
+                          });
+                        }
+                      }
+                      return;
+                    }
                     const items = Array.from(
                       menuPanelRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ??
                         []
@@ -1130,9 +1451,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                     }
                   }}
                   className={`liquid-glass-strong absolute mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-2 ${
-                    (menuTriggerRef.current?.getBoundingClientRect().right ?? 300) < 268
-                      ? 'left-0'
-                      : 'right-0'
+                    menuAlign === 'left' ? 'left-0' : 'right-0'
                   }`}
                 >
                   <button
@@ -1194,6 +1513,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                         <div className="mt-2 flex gap-1.5">
                           <button
                             type="button"
+                            data-confirm-action="confirm"
                             onClick={() => {
                               cancelAllPendingTimers();
                               setPendingDeleteIds(new Set());
@@ -1213,9 +1533,9 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                           <button
                             ref={confirmCancelBtnRef}
                             type="button"
+                            data-confirm-action="cancel"
                             onClick={() => {
                               setConfirmClear(false);
-                              menuKeyboardTargetRef.current = 'last';
                               window.requestAnimationFrame(() => {
                                 const items = Array.from(
                                   menuPanelRef.current?.querySelectorAll<HTMLButtonElement>(
@@ -1235,6 +1555,37 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Search Log by Emotion, Tag, or Note */}
+          <div className="relative">
+            <label htmlFor="log-search-input" className="sr-only">
+              Filter mood logs by keyword or context tag
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              id="log-search-input"
+              type="search"
+              data-no-drag-scroll="true"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search emotions, context tags, or notes..."
+              className="min-h-[44px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] pl-9 pr-11 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                data-no-drag-scroll="true"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear log search"
+                className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           {/* Compact Mood Bucket Filter Strip (Roving tabIndex) */}
@@ -1260,6 +1611,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   selected={active}
                   disabled={isEmptyCorpus}
                   showCheckOnSelect={!bucketDef}
+                  className={opt.id === 'all' ? 'min-w-[44px] justify-center' : undefined}
                   icon={
                     bucketDef && qStyle ? (
                       <span style={{ color: qStyle.solid }}>
@@ -1314,7 +1666,9 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
               {visibleBaseEntries.length === 0
                 ? 'Log your first emotional check-in to start building local trend insights.'
-                : 'Try switching back to All to inspect your full timeline.'}
+                : normalizedSearch
+                  ? 'No entries match your search and active filter.'
+                  : 'Try switching back to All to inspect your full timeline.'}
             </p>
             <ExpressiveButton
               variant="filled"
@@ -1325,6 +1679,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   ? onOpenQuickCheckIn
                   : () => {
                       setActiveBucket('all');
+                      setSearchQuery('');
                       setFocusedFilterIdx(0);
                     }
               }
@@ -1409,6 +1764,9 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                           onToggleExpandNote={toggleExpandNote}
                           onStartPendingDelete={handleStartPendingDelete}
                           onUndoPendingDelete={handleUndoPendingDelete}
+                          onPausePendingDelete={handlePausePendingDelete}
+                          onResumePendingDelete={handleResumePendingDelete}
+                          onSaveEdit={onUpdateEntry ? handleSaveEntryEdit : undefined}
                         />
                       );
                     })}

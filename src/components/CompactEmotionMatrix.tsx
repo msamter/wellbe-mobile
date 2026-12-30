@@ -120,6 +120,7 @@ export interface CompactEmotionButtonProps {
   tapAnimPhase?: 'idle' | 'a' | 'b';
   onTapAnimEnd?: (emotionId: string) => void;
   patternAssist?: boolean;
+  patternAssistBadge?: string;
   reduceMotion?: boolean;
   calmMode?: boolean;
   animateEntrance?: boolean;
@@ -145,6 +146,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
     tapAnimPhase = 'idle',
     onTapAnimEnd,
     patternAssist = false,
+    patternAssistBadge,
     reduceMotion = false,
     calmMode = false,
     animateEntrance = false,
@@ -198,7 +200,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
     const tileSizeClass = isInline
       ? 'wb-emotion-tile-inline sm:h-full px-2.5'
       : isSheet
-        ? 'wb-emotion-tile-sheet h-full w-full min-h-0 px-3.5 sm:px-5'
+        ? 'wb-emotion-tile-sheet h-full w-full min-h-0 px-2.5 sm:px-5'
         : 'min-h-[44px] px-2.5';
 
     const tileButton = (
@@ -209,7 +211,9 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         data-selected={isActive ? 'true' : 'false'}
         data-quadrant={emotion.quadrant}
         aria-pressed={isActive}
-        aria-label={`${isActive ? 'Selected: ' : ''}${emotion.label}, ${quadrantTitle}`}
+        aria-label={`${isActive ? 'Selected: ' : ''}${emotion.label}, ${quadrantTitle}${
+          patternAssist && patternAssistBadge ? ` (${patternAssistBadge})` : ''
+        }`}
         tabIndex={tabIndex}
         whileHover={
           reduceMotion || !canHover
@@ -318,7 +322,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           <span
             aria-hidden="true"
             className={`wb-emotion-tile-pattern wb-pattern-${emotion.quadrant} pointer-events-none absolute inset-0 z-[1] ${
-              isActive ? 'opacity-[0.07]' : 'opacity-[0.12]'
+              isActive ? 'opacity-[0.18]' : 'opacity-[0.14]'
             }`}
           />
         )}
@@ -361,33 +365,51 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
           </span>
         </span>
 
-        <AnimatePresence initial={false}>
-          {isActive && (
-            <m.span
-              key="check-badge"
+        <span className="relative z-10 flex shrink-0 items-center gap-1">
+          {patternAssist && patternAssistBadge && (
+            <span
               aria-hidden="true"
-              initial={reduceMotion ? false : { scale: 0, rotate: -26, opacity: 0 }}
-              animate={{ scale: 1, rotate: 0, opacity: 1 }}
-              exit={reduceMotion ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
-              transition={spatialSpring}
-              className={`relative z-10 flex shrink-0 items-center justify-center rounded-full ${
-                isSheet ? 'h-5 w-5' : isInline ? 'h-3.5 w-3.5' : 'h-4 w-4'
+              className={`${
+                isInline ? 'hidden sm:inline-flex' : 'inline-flex'
+              } items-center rounded px-1 py-0.5 font-mono-tabular text-[10px] font-bold tracking-tight ${
+                isActive ? 'opacity-95' : 'opacity-80'
               }`}
               style={{
-                backgroundColor: qStyle.ink,
-                color: qStyle.solid,
+                backgroundColor: isActive
+                  ? 'color-mix(in srgb, currentColor 16%, transparent)'
+                  : 'color-mix(in srgb, currentColor 10%, transparent)',
               }}
             >
-              <Check className={isSheet ? 'h-3 w-3' : 'h-2.5 w-2.5'} strokeWidth={3} />
-            </m.span>
+              {patternAssistBadge}
+            </span>
           )}
-        </AnimatePresence>
+          <AnimatePresence initial={false}>
+            {isActive && (
+              <m.span
+                key="check-badge"
+                aria-hidden="true"
+                initial={reduceMotion ? false : { scale: 0, rotate: -26, opacity: 0 }}
+                animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                exit={reduceMotion ? { opacity: 0 } : { scale: 0.4, opacity: 0 }}
+                transition={spatialSpring}
+                className={`flex shrink-0 items-center justify-center rounded-full ${
+                  isSheet ? 'h-5 w-5' : isInline ? 'h-3.5 w-3.5' : 'h-4 w-4'
+                }`}
+                style={{
+                  backgroundColor: qStyle.ink,
+                  color: qStyle.solid,
+                }}
+              >
+                <Check className={isSheet ? 'h-3 w-3' : 'h-2.5 w-2.5'} strokeWidth={3} />
+              </m.span>
+            )}
+          </AnimatePresence>
+        </span>
       </m.button>
     );
 
     return (
       <div
-        role={isSheet ? undefined : 'gridcell'}
         data-quadrant={emotion.quadrant}
         data-tap-anim={tapAnimPhase}
         onAnimationEnd={(e) => {
@@ -403,24 +425,22 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
               : 'w-full'
         } ${isGlowing || isPulsing || isAnimating ? 'z-10' : ''}`}
       >
-        {animateEntrance && !reduceMotion ? (
-          <m.div
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={entranceSpring}
-            className={
-              isSheet
-                ? 'h-full w-full min-h-0'
-                : isInline
-                  ? 'w-full sm:h-full sm:min-h-0'
-                  : 'w-full'
-            }
-          >
-            {tileButton}
-          </m.div>
-        ) : (
-          tileButton
-        )}
+        <m.div
+          initial={
+            animateEntrance && !reduceMotion ? { opacity: 0, y: 10, scale: 0.95 } : false
+          }
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={animateEntrance && !reduceMotion ? entranceSpring : { duration: 0 }}
+          className={
+            isSheet
+              ? 'h-full w-full min-h-0'
+              : isInline
+                ? 'w-full sm:h-full sm:min-h-0'
+                : 'w-full'
+          }
+        >
+          {tileButton}
+        </m.div>
       </div>
     );
   }
@@ -742,6 +762,7 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
                   tapAnimPhase={tapAnimPhase}
                   onTapAnimEnd={handleTapAnimEnd}
                   patternAssist={usePatternAssist}
+                  patternAssistBadge={q.badge}
                   reduceMotion={useReduceMotion}
                   calmMode={useCalmMode}
                   animateEntrance={animateEntrance}
@@ -784,8 +805,10 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
           return (
             <div
               key={q.key}
-              role="grid"
-              aria-label={quadrantHeading}
+              role="group"
+              aria-label={
+                usePatternAssist ? `${quadrantHeading} (${q.badge})` : quadrantHeading
+              }
               data-quadrant-group={q.key}
               {...(recedeQuadrants ? { 'data-edge-recede': '' } : {})}
               className={`min-w-0 rounded-xl ${
@@ -800,7 +823,6 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
                 {visualRows.map((rowEmotions, rowIdx) => (
                   <div
                     key={`${q.key}-row-${rowIdx}`}
-                    role="row"
                     className={`grid grid-cols-2 ${rowGapClass}`}
                   >
                     {rowEmotions.map((em, colIdx) => {
@@ -827,6 +849,7 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
                           tapAnimPhase={tapAnimPhase}
                           onTapAnimEnd={handleTapAnimEnd}
                           patternAssist={usePatternAssist}
+                          patternAssistBadge={q.badge}
                           reduceMotion={useReduceMotion}
                           calmMode={useCalmMode}
                           animateEntrance={animateEntrance}

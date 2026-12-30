@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import {
   Bell,
   Check,
+  ChevronDown,
+  ChevronUp,
   Command,
   Copy,
   Download,
@@ -43,6 +45,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cancelActiveDragScroll, useDragToScroll } from '../hooks/useDragToScroll';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { safeCopyText, safePrint } from '../utils/browser';
+import { loadAccountState } from '../utils/accountStorage';
 import type { SettingsTabId } from './SettingsModal';
 import { ExpressiveIconButton } from './ExpressiveControls';
 
@@ -256,7 +259,7 @@ export const QuickCheckInSheet: React.FC<QuickCheckInSheetProps> = React.memo(
         zIndex: 'var(--z-sheet)',
         paddingTop: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
       }}
-      className={`wb-quick-checkin-scrim fixed inset-0 flex h-[100dvh] items-stretch justify-center overflow-hidden p-0 ${
+      className={`wb-quick-checkin-scrim fixed inset-0 flex h-screen [@supports(height:100dvh)]:h-[100dvh] items-stretch justify-center overflow-hidden p-0 ${
         isExiting ? 'pointer-events-none' : ''
       }`}
       onClick={() => {
@@ -401,9 +404,10 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
   };
 
   const toggleDay = (d: string) => {
-    setWeekdays((prev) =>
-      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]
-    );
+    setWeekdays((prev) => {
+      const next = prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d];
+      return WEEKDAYS.filter((wd) => next.includes(wd));
+    });
     clearValidation();
   };
 
@@ -414,6 +418,18 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
 
   const removeStep = (idx: number) => {
     setSteps((prev) => prev.filter((_, i) => i !== idx));
+    clearValidation();
+  };
+
+  const moveStep = (idx: number, direction: -1 | 1) => {
+    setSteps((prev) => {
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, item);
+      return next;
+    });
     clearValidation();
   };
 
@@ -455,13 +471,15 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
       return;
     }
 
+    const sortedWeekdays = WEEKDAYS.filter((wd) => weekdays.includes(wd));
+
     onSave({
       id: initial?.id ?? `routine-${Date.now()}`,
       name: trimmedName,
       time,
       timeLabel: formatTime12(time),
-      weekdays,
-      weekdayLabel: summarizeWeekdays(weekdays),
+      weekdays: sortedWeekdays,
+      weekdayLabel: summarizeWeekdays(sortedWeekdays),
       steps: steps.map((st) => ({
         ...st,
         durationMin: Math.max(1, Math.min(15, Math.round(st.durationMin || 1))),
@@ -619,19 +637,38 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                       key={`${st.protocolId}-${idx}`}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] py-1.5 pl-3 pr-1.5 text-xs"
                     >
-                      <span className="min-w-[10.5rem] flex-1 truncate font-medium text-[var(--ink-primary)]">
+                      <span className="min-w-[9rem] flex-1 truncate font-medium text-[var(--ink-primary)]">
                         {String(idx + 1).padStart(2, '0')}. {stepLabel}
                       </span>
                       <div
                         role="group"
-                        aria-label={`Duration controls for ${stepLabel}`}
+                        aria-label={`Order and duration controls for step ${idx + 1}, ${stepLabel}`}
                         className="ml-auto flex shrink-0 items-center gap-1"
                       >
                         <button
                           type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveStep(idx, -1)}
+                          aria-label={`Move step ${idx + 1} up`}
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === steps.length - 1}
+                          onClick={() => moveStep(idx, 1)}
+                          aria-label={`Move step ${idx + 1} down`}
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={st.durationMin <= 1}
                           onClick={() => adjustStepDuration(idx, -1)}
                           aria-label={`Decrease duration for step ${idx + 1}`}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           −
                         </button>
@@ -640,9 +677,10 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                         </span>
                         <button
                           type="button"
+                          disabled={st.durationMin >= 15}
                           onClick={() => adjustStepDuration(idx, 1)}
                           aria-label={`Increase duration for step ${idx + 1}`}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           +
                         </button>
@@ -784,7 +822,7 @@ export const NudgesModal: React.FC<NudgesModalProps> = ({
               type="button"
               role="switch"
               aria-checked={dndEnabled}
-              aria-label={`${dndEnabled ? 'Paused' : 'Active'} — Do Not Disturb all predictive nudges`}
+              aria-label={`${dndEnabled ? 'DND On' : 'DND Off'} — Do Not Disturb all predictive nudges`}
               onClick={onToggleDnd}
               className="min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-semibold"
               style={{
@@ -793,7 +831,7 @@ export const NudgesModal: React.FC<NudgesModalProps> = ({
                 border: '1px solid var(--border-hairline)',
               }}
             >
-              {dndEnabled ? 'Paused' : 'Active'}
+              {dndEnabled ? 'DND On' : 'DND Off'}
             </button>
           </div>
 
@@ -884,16 +922,21 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
   >('idle');
   const statusTimerRef = useRef<number | null>(null);
   const analytics = useMemo(
-    () => computeAnalytics(entries, biometrics, rangeDays, todayDateKey),
-    [entries, biometrics, rangeDays, todayDateKey]
+    () =>
+      computeAnalytics(entries, biometrics, rangeDays, todayDateKey, {
+        sensors: wearableSensors,
+      }),
+    [entries, biometrics, rangeDays, todayDateKey, wearableSensors]
   );
+  const accountDisplayName = loadAccountState().profile.displayName;
   const summaryText = useMemo(
     () =>
       buildTherapistSummaryText(analytics, entries, {
         deviceName,
+        displayName: accountDisplayName,
         sensors: wearableSensors,
       }),
-    [analytics, entries, deviceName, wearableSensors]
+    [analytics, entries, deviceName, accountDisplayName, wearableSensors]
   );
 
   useEffect(() => {
@@ -965,7 +1008,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
 
         <pre
           ref={summaryPreRef}
-          className="wb-prose wb-print-scroll mt-4 flex-1 select-text overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 font-mono-tabular text-xs leading-relaxed text-[var(--ink-primary)]"
+          className="wb-print-scroll mt-4 flex-1 select-text overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 font-mono-tabular text-xs leading-relaxed text-[var(--ink-primary)]"
         >
           {summaryText}
         </pre>
@@ -1047,6 +1090,7 @@ interface CommandPaletteProps {
   onLaunchPanicAnchor: () => void;
   onOpenTherapistSummary: () => void;
   onOpenSettingsTab: (tab: SettingsTabId) => void;
+  resetDurationMin?: number;
   onSyncWatch?: () => void;
   onSimulateWatchCheckIn?: (emotionId: string, note: string) => void;
   onSimulateStressSpike?: () => void;
@@ -1060,6 +1104,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onLaunchPanicAnchor,
   onOpenTherapistSummary,
   onOpenSettingsTab,
+  resetDurationMin,
   onSyncWatch,
   onSimulateWatchCheckIn,
   onSimulateStressSpike,
@@ -1090,14 +1135,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: <ShieldAlert className="h-4 w-4 text-[var(--q-red-fg)]" />,
         run: () => onLaunchPanicAnchor(),
       },
-      ...RESET_PROTOCOLS.filter((p) => p.type !== 'panic').map((p) => ({
-        id: `proto-${p.id}`,
-        group: 'Routines',
-        label: p.type === 'gratitude' ? `${p.title} (Routines)` : p.title,
-        detail: `${p.targetState} · ${p.durationLabel}`,
-        icon: <Wind className="h-4 w-4 text-[var(--accent-primary)]" />,
-        run: () => onLaunchProtocol(p),
-      })),
+      ...RESET_PROTOCOLS.filter((p) => p.type !== 'panic').map((p) => {
+        const effectiveMin =
+          typeof resetDurationMin === 'number' && Number.isFinite(resetDurationMin)
+            ? Math.max(1, Math.min(30, Math.round(resetDurationMin)))
+            : p.durationMin;
+        const effectiveProtocol =
+          effectiveMin === p.durationMin
+            ? p
+            : { ...p, durationMin: effectiveMin, durationLabel: `${effectiveMin} min` };
+        return {
+          id: `proto-${p.id}`,
+          group: 'Routines',
+          label: p.type === 'gratitude' ? `${p.title} (Routines)` : p.title,
+          detail: `${p.targetState} · ${effectiveProtocol.durationLabel}`,
+          icon: <Wind className="h-4 w-4 text-[var(--accent-primary)]" />,
+          run: () => onLaunchProtocol(effectiveProtocol),
+        };
+      }),
       {
         id: 'therapist',
         group: 'Analytics & Watch',
@@ -1210,6 +1265,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     );
   }, [
     q,
+    resetDurationMin,
     onLaunchPanicAnchor,
     onLaunchProtocol,
     onOpenTherapistSummary,

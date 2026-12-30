@@ -363,13 +363,13 @@ const QuickResetDeckCarousel: React.FC<QuickResetDeckCarouselProps> = React.memo
                   >
                     <span
                       aria-hidden="true"
-                      className="block h-2 rounded-full transition-transform duration-150"
+                      className="block h-2 w-4 origin-center rounded-full transition-transform duration-150"
                       style={{
-                        width: idx === safeDeckIndex ? '16px' : '7px',
+                        transform: idx === safeDeckIndex ? 'scaleX(1)' : 'scaleX(0.5)',
                         backgroundColor:
                           idx === safeDeckIndex
                             ? 'var(--accent-primary)'
-                            : 'var(--border-strong)',
+                            : 'var(--ink-muted)',
                       }}
                     />
                   </button>
@@ -561,6 +561,7 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
     };
 
     const handleSave = () => {
+      if (savedFeedback) return;
       const trimmedNote = draftNoteRef.current.trim();
       if (draftTagsRef.current.length === 0 && trimmedNote.length === 0) return;
       setSavedFeedback(true);
@@ -575,6 +576,16 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
       }
     };
 
+    const schedulePointerInsideReset = (delayMs: number) => {
+      if (pointerResetTimerRef.current !== null) {
+        window.clearTimeout(pointerResetTimerRef.current);
+      }
+      pointerResetTimerRef.current = window.setTimeout(() => {
+        pointerDownInsideRef.current = false;
+        pointerResetTimerRef.current = null;
+      }, delayMs);
+    };
+
     return (
       <div
         ref={cardRef}
@@ -584,13 +595,19 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
         onKeyDown={handleKeyDown}
         onPointerDownCapture={() => {
           pointerDownInsideRef.current = true;
+          schedulePointerInsideReset(260);
+        }}
+        onPointerUpCapture={() => {
+          if (pointerDownInsideRef.current) {
+            schedulePointerInsideReset(48);
+          }
+        }}
+        onPointerCancelCapture={() => {
           if (pointerResetTimerRef.current !== null) {
             window.clearTimeout(pointerResetTimerRef.current);
-          }
-          pointerResetTimerRef.current = window.setTimeout(() => {
-            pointerDownInsideRef.current = false;
             pointerResetTimerRef.current = null;
-          }, 260);
+          }
+          pointerDownInsideRef.current = false;
         }}
         onBlurCapture={(e) => {
           // Resume a fresh 5-second countdown once focus exits the Attach card completely
@@ -687,9 +704,11 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
           <ExpressiveButton
             variant="filled"
             size="md"
-            disabled={savedFeedback || (draftTags.length === 0 && draftNote.trim().length === 0)}
+            disabled={draftTags.length === 0 && draftNote.trim().length === 0}
+            aria-disabled={savedFeedback ? 'true' : undefined}
             onPointerDown={onSaveStart}
             onClick={handleSave}
+            className={savedFeedback ? 'cursor-default opacity-80' : undefined}
           >
             {savedFeedback ? 'Details Saved' : 'Attach to Entry'}
           </ExpressiveButton>
@@ -699,6 +718,167 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
   }
 );
 AttachToEntryCard.displayName = 'AttachToEntryCard';
+
+interface LatestEntryQuickEditProps {
+  entry: MoodEntry;
+  isInspectExpanded: boolean;
+  onSave: (id: string, tags: ContextTag[], note: string) => void;
+}
+
+const LatestEntryQuickEdit: React.FC<LatestEntryQuickEditProps> = React.memo(
+  ({ entry, isInspectExpanded, onSave }) => {
+    const [isEditing, setIsEditing] = useState(false);
+    const [draftTags, setDraftTags] = useState<ContextTag[]>(() =>
+      entry.tags.filter((t): t is ContextTag =>
+        (CONTEXT_TAGS as readonly string[]).includes(t)
+      )
+    );
+    const [draftNote, setDraftNote] = useState(entry.note ?? '');
+    const noteInputId = useId();
+
+    useEffect(() => {
+      setIsEditing(false);
+      setDraftTags(
+        entry.tags.filter((t): t is ContextTag =>
+          (CONTEXT_TAGS as readonly string[]).includes(t)
+        )
+      );
+      setDraftNote(entry.note ?? '');
+    }, [entry.id, entry.tags, entry.note]);
+
+    useEffect(() => {
+      if (!isInspectExpanded) {
+        setIsEditing(false);
+      }
+    }, [isInspectExpanded]);
+
+    const handleToggleTag = (tag: ContextTag) => {
+      setDraftTags((prev) =>
+        prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+      );
+    };
+
+    const handleCommit = (e: React.FormEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSave(entry.id, draftTags, draftNote.trim());
+      setIsEditing(false);
+    };
+
+    const cleanTags = entry.tags.filter(Boolean);
+    const hasNote = Boolean(entry.note?.trim());
+
+    return (
+      <div
+        data-no-drag-scroll="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        className="mt-3 border-t border-current/15 pt-2.5"
+      >
+        {!isEditing ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              {cleanTags.length > 0 && (
+                <p className="text-xs font-medium opacity-90">
+                  {cleanTags.join(' · ')}
+                </p>
+              )}
+              {hasNote ? (
+                <p className="wb-prose select-text break-words text-xs leading-relaxed opacity-95 [overflow-wrap:anywhere]">
+                  “{entry.note}”
+                </p>
+              ) : (
+                cleanTags.length === 0 && (
+                  <p className="text-xs opacity-80">
+                    Optional context tags &amp; note are blank
+                  </p>
+                )
+              )}
+            </div>
+            <button
+              type="button"
+              data-no-drag-scroll="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsEditing(true);
+              }}
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl border border-current/30 bg-[var(--surface-card)]/90 px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-card)]"
+            >
+              {hasNote || cleanTags.length > 0 ? 'Edit note & tags' : 'Add note & tags'}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleCommit} className="space-y-2.5">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Edit context tags">
+              {CONTEXT_TAGS.map((tag) => {
+                const active = draftTags.includes(tag);
+                return (
+                  <ExpressiveChip
+                    key={tag}
+                    label={tag}
+                    selected={active}
+                    onClick={() => handleToggleTag(tag)}
+                    toneStyle={{
+                      backgroundColor: active
+                        ? 'var(--accent-primary)'
+                        : 'var(--surface-card)',
+                      color: active ? 'var(--accent-primary-ink)' : 'var(--ink-primary)',
+                      border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--border-strong)'}`,
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label htmlFor={noteInputId} className="sr-only">
+                Edit check-in note for {entry.emotionLabel}
+              </label>
+              <input
+                id={noteInputId}
+                type="text"
+                maxLength={280}
+                value={draftNote}
+                onChange={(e) => setDraftNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setDraftNote(entry.note ?? '');
+                    setDraftTags(
+                      entry.tags.filter((t): t is ContextTag =>
+                        (CONTEXT_TAGS as readonly string[]).includes(t)
+                      )
+                    );
+                    setIsEditing(false);
+                  }
+                }}
+                placeholder="Add a brief context note..."
+                className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-card)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+              />
+              <div className="flex shrink-0 items-center gap-2">
+                <ExpressiveButton
+                  variant="outlined"
+                  size="md"
+                  onClick={() => setIsEditing(false)}
+                  style={{
+                    backgroundColor: 'var(--surface-card)',
+                    color: 'var(--ink-primary)',
+                    border: '1px solid var(--border-strong)',
+                  }}
+                >
+                  Cancel
+                </ExpressiveButton>
+                <ExpressiveButton type="submit" variant="filled" size="md">
+                  Save
+                </ExpressiveButton>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  }
+);
+LatestEntryQuickEdit.displayName = 'LatestEntryQuickEdit';
 
 export const TodayTab: React.FC<TodayTabProps> = React.memo(
   ({
@@ -737,8 +917,6 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     const autoRevertTimerRef = useRef<number | null>(null);
     const focusRafRef = useRef<number | null>(null);
     const isInteractingAttachRef = useRef(false);
-    const selectedCountRef = useRef(selectedEmotionIds.length);
-    selectedCountRef.current = selectedEmotionIds.length;
     const prevSelectedSigRef = useRef(selectedEmotionIds.join(','));
     const glowTimerRef = useRef<number | null>(null);
     const settleTimerRef = useRef<number | null>(null);
@@ -765,6 +943,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     const isGlowActive = glowPhase !== 'idle';
     const latestTextRef = useRef<HTMLSpanElement | null>(null);
     const bouncePhaseRef = useRef<'idle' | 'a' | 'b'>('idle');
+    const bouncePendingRef = useRef(false);
     const bounceRafRef = useRef<number | null>(null);
     const labelBounceTimerRef = useRef<number | null>(null);
 
@@ -884,14 +1063,18 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     }, []);
 
     // Tap-away dismissal when a tile is selected and user taps outside Quick Check-In
-    // (ignores taps on floating Toast banner and preserves active tag/note drafts)
+    // (ignores taps on floating Toast banner or open dialogs and preserves active tag/note drafts)
     useEffect(() => {
-      if (selectedEmotionIds.length === 0) return;
+      if (!isActive || selectedEmotionIds.length === 0) return;
       const handleOutsidePointerDown = (e: PointerEvent) => {
         const target = e.target as Element | null;
         if (!target) return;
         if (quickCheckInCardRef.current?.contains(target)) return;
-        if (typeof target.closest === 'function' && target.closest('[data-toast-host="true"]')) {
+        if (
+          typeof target.closest === 'function' &&
+          (target.closest('[data-toast-host="true"]') ||
+            target.closest('[role="dialog"][aria-modal="true"]'))
+        ) {
           return;
         }
         if (draftTagsRef.current.length > 0 || draftNoteRef.current.trim().length > 0) {
@@ -903,7 +1086,22 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
       return () => {
         document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
       };
-    }, [selectedEmotionIds.length, handleRevertSelectionAndCard]);
+    }, [isActive, selectedEmotionIds.length, handleRevertSelectionAndCard]);
+
+    // Sync inline Attach card if latestEntry was deleted, reset, or replaced externally (e.g. Watch/Log/Command Bar)
+    useEffect(() => {
+      if (justLogged && latestEntry?.id !== justLogged.id) {
+        if (saveTimerRef.current !== null) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        clearAutoRevertTimer();
+        isInteractingAttachRef.current = false;
+        draftTagsRef.current = [];
+        draftNoteRef.current = '';
+        setJustLogged(null);
+      }
+    }, [justLogged, latestEntry?.id, clearAutoRevertTimer]);
 
     // Keep Attach to Entry card & 5-second selection auto-reset aligned on every selection change
     useEffect(() => {
@@ -988,6 +1186,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         isActive &&
         !effectiveReduceMotion &&
         !document.hidden &&
+        !bouncePendingRef.current &&
         bouncePhaseRef.current === 'idle';
       textEl.setAttribute('data-breathing', shouldBreathe ? 'active' : 'paused');
     }, [latestEntry, isActive, effectiveReduceMotion]);
@@ -1001,6 +1200,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         window.clearTimeout(labelBounceTimerRef.current);
         labelBounceTimerRef.current = null;
       }
+      bouncePendingRef.current = false;
       bouncePhaseRef.current = 'idle';
       latestTitleRef.current?.setAttribute('data-bounce-phase', 'idle');
       syncBreathingAttr();
@@ -1025,7 +1225,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           }
           setGlowPhase('idle');
         }
-        if (bouncePhaseRef.current !== 'idle') {
+        if (bouncePhaseRef.current !== 'idle' || bouncePendingRef.current) {
           stopLabelBounce();
         }
       }
@@ -1051,8 +1251,12 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         return;
       }
 
+      bouncePendingRef.current = true;
+      latestTextRef.current?.setAttribute('data-breathing', 'paused');
+
       bounceRafRef.current = window.requestAnimationFrame(() => {
         bounceRafRef.current = null;
+        bouncePendingRef.current = false;
         const surfaceEl = latestSurfaceRef.current;
         const titleBoxEl = latestTitleBoxRef.current;
         const titleEl = latestTitleRef.current;
@@ -1098,6 +1302,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           window.cancelAnimationFrame(bounceRafRef.current);
           bounceRafRef.current = null;
         }
+        bouncePendingRef.current = false;
       };
     }, [activeEmotionSignature, effectiveReduceMotion, isActive, stopLabelBounce]);
 
@@ -1214,16 +1419,13 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         if (!latestEntry) return;
         if (e.shiftKey && e.key === 'Enter') {
           e.preventDefault();
-          setIsInspectExpanded((prev) => !prev);
-          return;
-        }
-        if (e.altKey && (e.key.toLowerCase() === 'i' || e.code === 'KeyI')) {
-          e.preventDefault();
+          e.stopPropagation();
           setIsInspectExpanded((prev) => !prev);
           return;
         }
         if (e.key === 'Escape' && isInspectExpanded) {
           e.preventDefault();
+          e.stopPropagation();
           setIsInspectExpanded(false);
           infoToggleBtnRef.current?.focus({ preventScroll: true });
         }
@@ -1251,7 +1453,6 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           if (result.entry && (currentTags.length > 0 || currentNote.length > 0)) {
             onUpdateEntry(result.entry.id, currentTags, currentNote);
           }
-          selectedCountRef.current = 0;
           draftTagsRef.current = [];
           draftNoteRef.current = '';
           setJustLogged(null);
@@ -1260,14 +1461,11 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
 
         const entry = result.entry;
         if (!entry) {
-          selectedCountRef.current = 0;
           draftTagsRef.current = [];
           draftNoteRef.current = '';
           setJustLogged(null);
           return false;
         }
-
-        selectedCountRef.current = 1;
 
         if (justLoggedIdRef.current !== entry.id) {
           draftTagsRef.current = [];
@@ -1323,6 +1521,8 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         if (!entryId) return;
         clearAutoRevertTimer();
         isInteractingAttachRef.current = false;
+        draftTagsRef.current = [];
+        draftNoteRef.current = '';
         onUpdateEntry(entryId, tags, note);
         if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = window.setTimeout(() => {
@@ -1366,9 +1566,22 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     const currentMoodLabel = latestEntry ? latestDisplayLabel : 'Steady';
 
     const latestQuadrantStyle = latestEntry ? getQuadrantStyle(latestEntry.quadrant) : null;
+    const isBlendedEntry = Boolean(
+      latestEntry?.isBlended &&
+        latestEntry?.secondaryQuadrant &&
+        latestEntry?.secondaryEmotionLabel
+    );
+    const secondaryQuadrantStyle =
+      isBlendedEntry && latestEntry?.secondaryQuadrant
+        ? getQuadrantStyle(latestEntry.secondaryQuadrant)
+        : null;
     const primaryGlowColor = latestEntry
       ? getEmotionPersonalGlow(latestEntry.emotionId, latestEntry.quadrant)
       : 'var(--q-balanced-solid)';
+    const secondaryGlowColor =
+      isBlendedEntry && latestEntry?.secondaryEmotionId && latestEntry?.secondaryQuadrant
+        ? getEmotionPersonalGlow(latestEntry.secondaryEmotionId, latestEntry.secondaryQuadrant)
+        : primaryGlowColor;
 
     const surfaceInkColor =
       latestEntry && latestQuadrantStyle ? latestQuadrantStyle.fg : 'var(--ink-primary)';
@@ -1377,7 +1590,9 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
       latestEntry && latestQuadrantStyle
         ? {
             backgroundColor: 'var(--surface-card)',
-            backgroundImage: `linear-gradient(${latestQuadrantStyle.bg}, ${latestQuadrantStyle.bg})`,
+            backgroundImage: secondaryQuadrantStyle
+              ? `linear-gradient(135deg, ${latestQuadrantStyle.bg} 0%, color-mix(in srgb, ${latestQuadrantStyle.bg} 56%, ${secondaryQuadrantStyle.bg}) 52%, ${secondaryQuadrantStyle.bg} 100%)`
+              : `linear-gradient(135deg, ${latestQuadrantStyle.bg} 0%, color-mix(in srgb, ${latestQuadrantStyle.bg} 82%, var(--surface-card)) 52%, ${latestQuadrantStyle.bg} 100%)`,
             color: surfaceInkColor,
           }
         : {
@@ -1389,9 +1604,16 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
       latestEntry && latestQuadrantStyle
         ? ({
             '--latest-emotion-border': latestQuadrantStyle.solid,
-            '--latest-emotion-border-bg': latestQuadrantStyle.solid,
+            '--latest-emotion-border-secondary': secondaryQuadrantStyle
+              ? secondaryQuadrantStyle.solid
+              : latestQuadrantStyle.solid,
+            '--latest-emotion-border-bg': secondaryQuadrantStyle
+              ? `linear-gradient(135deg, ${latestQuadrantStyle.solid} 0%, color-mix(in srgb, ${latestQuadrantStyle.solid} 50%, ${secondaryQuadrantStyle.solid}) 50%, ${secondaryQuadrantStyle.solid} 100%)`
+              : latestQuadrantStyle.solid,
             '--latest-emotion-glow': primaryGlowColor,
-            '--latest-emotion-glow-bg': primaryGlowColor,
+            '--latest-emotion-glow-bg': secondaryQuadrantStyle
+              ? `linear-gradient(135deg, ${primaryGlowColor} 0%, color-mix(in srgb, ${primaryGlowColor} 50%, ${secondaryGlowColor}) 50%, ${secondaryGlowColor} 100%)`
+              : primaryGlowColor,
           } as React.CSSProperties)
         : undefined;
 
@@ -1411,6 +1633,28 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
 
     const getEmotionDefinitionText = (def: EmotionDef) =>
       settings.plainLanguage ? def.plainDefinition : def.definition;
+
+    const hasLatestEntry = Boolean(latestEntry);
+    useEffect(() => {
+      if (!isActive || !hasLatestEntry) return;
+      const onWinKeyDown = (e: KeyboardEvent) => {
+        if (!(e.altKey && (e.key.toLowerCase() === 'i' || e.code === 'KeyI'))) return;
+        const target = e.target;
+        if (
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement ||
+          (target instanceof HTMLElement && target.isContentEditable)
+        ) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        e.preventDefault();
+        setIsInspectExpanded((prev) => !prev);
+      };
+      window.addEventListener('keydown', onWinKeyDown);
+      return () => window.removeEventListener('keydown', onWinKeyDown);
+    }, [isActive, hasLatestEntry]);
 
     return (
       <div className="wb-calm-stack wb-today-bottom-clearance -mt-1 space-y-2 sm:-mt-1.5 sm:space-y-3 lg:space-y-4">
@@ -1471,8 +1715,8 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                 )}
 
                 {/* Card Header Row: Pinned top-left "Latest" label & top-right [i] info toggle so emotion title centers geometrically */}
-                <div className="pointer-events-none absolute inset-x-3 top-2 z-20 flex items-center justify-between gap-2 sm:inset-x-4 sm:top-3">
-                  <p className="text-xs font-semibold tracking-tight opacity-90 sm:text-[13px]">
+                <div className="pointer-events-none absolute inset-x-2.5 top-1.5 z-20 flex items-center justify-between gap-2 sm:inset-x-3.5 sm:top-2">
+                  <p className="pl-0.5 text-xs font-semibold tracking-tight opacity-90 sm:text-[13px]">
                     Latest
                   </p>
 
@@ -1496,7 +1740,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                       e.stopPropagation();
                       handleToggleInspect();
                     }}
-                    className="wb-latest-emotion-info-btn pointer-events-auto -mr-2.5 -mt-2 flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full"
+                    className="wb-latest-emotion-info-btn pointer-events-auto flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full"
                   >
                     <span className="wb-latest-emotion-info-circle flex h-7 w-7 items-center justify-center rounded-full">
                       <Info className="h-[15px] w-[15px]" strokeWidth={2} aria-hidden="true" />
@@ -1546,6 +1790,9 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                       style={{ textWrap: 'balance' }}
                     >
                       {latestDisplayLabel}
+                      {isBlendedEntry && latestEntry?.secondaryEmotionLabel
+                        ? ` + ${latestEntry.secondaryEmotionLabel}`
+                        : ''}
                     </span>
                   </p>
                 </div>
@@ -1592,6 +1839,11 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                               ))}
                             </div>
                           </div>
+                          <LatestEntryQuickEdit
+                            entry={latestEntry}
+                            isInspectExpanded={isInspectExpanded}
+                            onSave={onUpdateEntry}
+                          />
                         </div>
                       </div>
                     )}

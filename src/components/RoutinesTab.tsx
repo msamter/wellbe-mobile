@@ -98,9 +98,9 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       onChangeResetDuration?.(mins, isManual);
     };
     const userAdjustedDurationRef = useRef(hasCustomResetDuration);
-    if (hasCustomResetDuration) {
-      userAdjustedDurationRef.current = true;
-    }
+    useEffect(() => {
+      userAdjustedDurationRef.current = hasCustomResetDuration;
+    }, [hasCustomResetDuration]);
 
     const enabledRoutinesCount = useMemo(
       () => routines.filter((r) => r.enabled).length,
@@ -161,6 +161,8 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       });
     };
 
+    const lastGratitudeSubmitRef = useRef<{ text: string; at: number } | null>(null);
+
     const handleInlineGratitudeSubmit = (e: React.FormEvent) => {
       e.preventDefault();
       const trimmed = gratitudeDraft.trim();
@@ -174,6 +176,15 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
         document.getElementById('routine-gratitude-input')?.focus();
         return;
       }
+      const now = Date.now();
+      if (
+        lastGratitudeSubmitRef.current &&
+        lastGratitudeSubmitRef.current.text === trimmed &&
+        now - lastGratitudeSubmitRef.current.at < 700
+      ) {
+        return;
+      }
+      lastGratitudeSubmitRef.current = { text: trimmed, at: now };
       setGratitudeError('');
       onSaveGratitude(trimmed);
       setGratitudeDraft('');

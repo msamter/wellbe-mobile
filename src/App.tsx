@@ -131,6 +131,7 @@ import {
   safeAddMediaListener,
   safeMatchMedia,
   safePrefersReducedMotion,
+  safeVibrate,
 } from './utils/browser';
 import {
   DEFAULT_WEARABLES_STATE,
@@ -152,7 +153,7 @@ const STORAGE_KEYS = {
 
 const TOAST_MAX_DURATION_MS = 5000;
 const TOAST_DEFAULT_DURATION_MS = 3200;
-const TOAST_CHECKIN_DURATION_MS = 2000;
+const TOAST_CHECKIN_DURATION_MS = 5000;
 const TOAST_EXIT_MS = 200;
 const TOAST_REDUCED_EXIT_MS = 80;
 
@@ -237,9 +238,13 @@ const ToastHost = React.memo(
     }, []);
 
     const dismiss = useCallback(
-      (immediate = false) => {
+      (immediate = false, restoreFocus = true) => {
         clearTimers();
-        restoreFocusIfInsideToast();
+        if (restoreFocus) {
+          restoreFocusIfInsideToast();
+        } else {
+          previousFocusRef.current = null;
+        }
         if (!toastRef.current) {
           setIsExiting(false);
           return;
@@ -265,6 +270,13 @@ const ToastHost = React.memo(
       () => ({
         show: (title, subtitle, action, durationMs = TOAST_DEFAULT_DURATION_MS) => {
           clearTimers();
+          if (
+            bannerRef.current &&
+            document.activeElement &&
+            bannerRef.current.contains(document.activeElement)
+          ) {
+            restoreFocusIfInsideToast();
+          }
           const active = document.activeElement;
           if (
             active instanceof HTMLElement &&
@@ -291,7 +303,7 @@ const ToastHost = React.memo(
         },
         dismiss,
       }),
-      [clearTimers, dismiss]
+      [clearTimers, dismiss, restoreFocusIfInsideToast]
     );
 
     useEffect(() => {
@@ -307,74 +319,83 @@ const ToastHost = React.memo(
       const clickedId = current.id;
       current.action.onClick();
       if (seqRef.current === clickedId) {
-        dismiss(false);
+        dismiss(false, false);
       }
     }, [clearTimers, dismiss, isExiting]);
 
-    if (!toast) return null;
-
     return (
-      <div
-        style={{
-          zIndex: 'var(--z-toast)',
-          bottom:
-            'calc(var(--capsule-dock-height, 60px) + var(--capsule-dock-lift, 16px) + env(safe-area-inset-bottom, 0px) + 12px)',
-        }}
-        className="pointer-events-none fixed inset-x-0 flex justify-center px-4"
-      >
+      <>
         <div
-          key={toast.id}
-          ref={bannerRef}
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          data-toast-host="true"
-          data-exiting={isExiting ? 'true' : 'false'}
-          className="wb-toast-banner liquid-glass-strong pointer-events-none flex w-full max-w-sm items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5"
+          className="sr-only"
         >
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
-              {toast.title}
-            </p>
-            {toast.subtitle && (
-              <p className="truncate text-xs text-[var(--ink-muted)]">{toast.subtitle}</p>
-            )}
-          </div>
-          <div
-            className={`flex shrink-0 items-center gap-1 ${
-              isExiting ? 'pointer-events-none' : 'pointer-events-auto'
-            }`}
-          >
-            {toast.action && (
-              <button
-                type="button"
-                data-no-drag-scroll="true"
-                disabled={isExiting}
-                tabIndex={isExiting ? -1 : 0}
-                onClick={handleActionClick}
-                className="min-h-[44px] rounded-xl px-3.5 text-xs font-semibold transition-colors"
-                style={{
-                  backgroundColor: 'var(--accent-primary)',
-                  color: 'var(--accent-primary-ink)',
-                }}
-              >
-                {toast.action.label}
-              </button>
-            )}
-            <button
-              type="button"
-              data-no-drag-scroll="true"
-              disabled={isExiting}
-              tabIndex={isExiting ? -1 : 0}
-              onClick={() => dismiss(false)}
-              aria-label="Dismiss notification"
-              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+          {toast ? (toast.subtitle ? `${toast.title}. ${toast.subtitle}` : toast.title) : ''}
         </div>
-      </div>
+        {toast && (
+          <div
+            style={{
+              zIndex: 'var(--z-toast)',
+              bottom:
+                'calc(var(--capsule-dock-height, 60px) + var(--capsule-dock-lift, 16px) + env(safe-area-inset-bottom, 0px) + 12px)',
+            }}
+            className="pointer-events-none fixed inset-x-0 flex justify-center px-4"
+          >
+            <div
+              key={toast.id}
+              ref={bannerRef}
+              role="region"
+              aria-label={`Notification: ${toast.title}`}
+              data-toast-host="true"
+              data-exiting={isExiting ? 'true' : 'false'}
+              className="wb-toast-banner liquid-glass-strong pointer-events-none flex w-full max-w-sm items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                  {toast.title}
+                </p>
+                {toast.subtitle && (
+                  <p className="truncate text-xs text-[var(--ink-muted)]">{toast.subtitle}</p>
+                )}
+              </div>
+              <div
+                className={`flex shrink-0 items-center gap-1 ${
+                  isExiting ? 'pointer-events-none' : 'pointer-events-auto'
+                }`}
+              >
+                {toast.action && (
+                  <button
+                    type="button"
+                    data-no-drag-scroll="true"
+                    disabled={isExiting}
+                    tabIndex={isExiting ? -1 : 0}
+                    onClick={handleActionClick}
+                    className="min-h-[44px] rounded-xl px-3.5 text-xs font-semibold transition-colors"
+                    style={{
+                      backgroundColor: 'var(--accent-primary)',
+                      color: 'var(--accent-primary-ink)',
+                    }}
+                  >
+                    {toast.action.label}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-no-drag-scroll="true"
+                  disabled={isExiting}
+                  tabIndex={isExiting ? -1 : 0}
+                  onClick={() => dismiss(false)}
+                  aria-label="Dismiss notification"
+                  className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
     );
   })
 );
@@ -589,6 +610,24 @@ export default function App() {
   const [wearables, setWearables] = useState<WearableSettingsState>(() =>
     readWearablesState()
   );
+  const a11yRef = useRef(a11y);
+  a11yRef.current = a11y;
+  const wearablesRef = useRef(wearables);
+  wearablesRef.current = wearables;
+  const triggerAppHaptic = useCallback((kind: 'checkin' | 'protocol') => {
+    if (a11yRef.current.quietCues) return;
+    const w = wearablesRef.current;
+    if (w.hapticStrength === 'off') return;
+    const duration =
+      kind === 'protocol'
+        ? w.hapticStrength === 'balanced'
+          ? 20
+          : 10
+        : w.hapticStrength === 'balanced'
+          ? 14
+          : 8;
+    safeVibrate(duration);
+  }, []);
   const [todayDateKey, setTodayDateKey] = useState<string>(() => toLocalDateKey(new Date()));
 
   useEffect(() => {
@@ -681,6 +720,8 @@ export default function App() {
   );
   const resetDurationMin = resetDurationState.minutes;
   const hasCustomResetDuration = resetDurationState.customized;
+  const resetDurationRef = useRef(resetDurationState);
+  resetDurationRef.current = resetDurationState;
   const handleChangeResetDuration = useCallback((mins: number, isManual = true) => {
     const safeMin = Number.isFinite(mins) ? Math.max(1, Math.min(30, Math.round(mins))) : 2;
     setResetDurationState((prev) => {
@@ -696,6 +737,12 @@ export default function App() {
 
   // Isolated Toast controller (zero App re-renders on toast show/dismiss)
   const toastHostRef = useRef<ToastHostHandle | null>(null);
+  const pendingSheetToastRef = useRef<{
+    title: string;
+    subtitle?: string;
+    action?: { label: string; onClick: () => void };
+    durationMs: number;
+  } | null>(null);
 
   const showToast = useCallback(
     (
@@ -836,8 +883,9 @@ export default function App() {
       isInitialPersistRef.current.coach = false;
       return;
     }
+    const persistable = coachMessages.filter((m) => !m.isError).slice(-120);
     scheduleStorageWrite(STORAGE_KEYS.coach, () =>
-      safeWriteStorage(STORAGE_KEYS.coach, coachMessages)
+      safeWriteStorage(STORAGE_KEYS.coach, persistable)
     );
   }, [coachMessages, scheduleStorageWrite]);
 
@@ -918,6 +966,26 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (commandOpen || handoffNoteOpen || panicAnchorOpen) {
+      pendingSheetToastRef.current = null;
+      toastHostRef.current?.dismiss(false);
+    }
+  }, [commandOpen, handoffNoteOpen, panicAnchorOpen]);
+
+  useEffect(() => {
+    if (!quickSheetOpen && !quickSheetMounted && pendingSheetToastRef.current) {
+      const pending = pendingSheetToastRef.current;
+      pendingSheetToastRef.current = null;
+      toastHostRef.current?.show(
+        pending.title,
+        pending.subtitle,
+        pending.action,
+        pending.durationMs
+      );
+    }
+  }, [quickSheetOpen, quickSheetMounted]);
 
   // Active overlay state (excludes exit-animation mount flags so focus restoration
   // on close can immediately return focus to triggers in <main>, <header>, or the dock)
@@ -1104,20 +1172,26 @@ export default function App() {
   }, []);
 
   const handleClearSelectedEmotions = useCallback(() => {
+    lastTapByEmotionRef.current.clear();
     setSelectedSync([]);
     lastQuickLogRef.current = null;
   }, [setSelectedSync]);
 
   // Clear temporary Quick Check-In selection outline when navigating away from Today
-  // or opening full-screen overlays (Settings, Protocol Player, Panic Anchor, Therapist Summary, etc.)
+  // or opening full-screen overlays (Settings, Instant Check-In, Command Bar, Protocol Player, etc.)
   const isModalOverlayBlockingToday = Boolean(
-    settingsTab !== null ||
+    quickSheetOpen ||
+      commandOpen ||
+      handoffNoteOpen ||
+      settingsTab !== null ||
       activePlayer !== null ||
       panicAnchorOpen ||
       routineBuilderTarget !== null ||
       nudgesModalOpen ||
       therapistModalOpen
   );
+  const isBlockingTodayRef = useRef(isModalOverlayBlockingToday);
+  isBlockingTodayRef.current = isModalOverlayBlockingToday;
 
   useEffect(() => {
     if (
@@ -1162,19 +1236,23 @@ export default function App() {
       };
       latestEntryRef.current = entry;
       setEntries((prev) => [entry, ...prev]);
+      triggerAppHaptic('checkin');
       return entry;
     },
-    []
+    [triggerAppHaptic]
   );
 
   const handleQuickLog = useCallback(
     (emotion: EmotionDef): QuickLogResult => {
+      if (isBlockingTodayRef.current) {
+        return { entry: latestEntryRef.current, ignoredDuplicate: true };
+      }
+
       const nowMs = Date.now();
       const lastSameTap = lastTapByEmotionRef.current.get(emotion.id) ?? 0;
       if (nowMs - lastSameTap < SAME_EVENT_GUARD_MS) {
         return { entry: latestEntryRef.current, ignoredDuplicate: true };
       }
-      lastTapByEmotionRef.current.set(emotion.id, nowMs);
 
       const currentSelected = selectedEmotionIdsRef.current;
       const head = latestEntryRef.current;
@@ -1185,10 +1263,14 @@ export default function App() {
         if (lastSameTap > 0 && nowMs - lastSameTap < 400) {
           return { entry: head, ignoredDuplicate: true };
         }
+        lastTapByEmotionRef.current.delete(emotion.id);
         setSelectedSync([]);
         lastQuickLogRef.current = null;
         return { entry: head, committedAndReverted: true };
       }
+
+      // Record accepted selection timestamp only after passing double-tap/reversion guards
+      lastTapByEmotionRef.current.set(emotion.id, nowMs);
 
       // Single-emotion check-in: immediately switch/log this single emotion cleanly
       // (Latest emotion card provides immediate icon + bounce confirmation with zero toast clutter)
@@ -1204,35 +1286,7 @@ export default function App() {
     [createEntry, setSelectedSync]
   );
 
-  const handleFullLog = useCallback(
-    (emotion: EmotionDef, tags: ContextTag[], note: string) => {
-      setSelectedSync([]);
-      lastQuickLogRef.current = null;
-      createEntry(emotion, tags, note, 'app');
-      showToast(
-        `Logged ${emotion.label}`,
-        tags.length > 0 ? tags.join(' · ') : 'Saved locally',
-        undefined,
-        TOAST_CHECKIN_DURATION_MS
-      );
-    },
-    [createEntry, setSelectedSync, showToast]
-  );
-
-  const handleUpdateEntry = useCallback(
-    (id: string, tags: ContextTag[], note: string) => {
-      if (latestEntryRef.current?.id === id) {
-        latestEntryRef.current = { ...latestEntryRef.current, tags, note };
-      }
-      setEntries((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, tags, note } : item))
-      );
-      showToast('Check-in updated', 'Context tags & note saved locally');
-    },
-    [showToast]
-  );
-
-  // Silent entry deletion finalized after Mood Log's inline 3-second Undo window (zero bottom toast)
+  // Silent entry deletion finalized after Mood Log's inline Undo window (or Undo toast)
   const handleDeleteEntry = useCallback(
     (id: string) => {
       if (lastQuickLogRef.current?.entryId === id) {
@@ -1248,6 +1302,53 @@ export default function App() {
     [setSelectedSync]
   );
 
+  const handleFullLog = useCallback(
+    (
+      emotion: EmotionDef,
+      tags: ContextTag[],
+      note: string,
+      options?: { immediateToast?: boolean }
+    ) => {
+      setSelectedSync([]);
+      lastQuickLogRef.current = null;
+      const created = createEntry(emotion, tags, note, 'app');
+      const title = `Logged ${emotion.label}`;
+      const subtitle = tags.length > 0 ? tags.join(' · ') : 'Saved locally';
+      const undoAction = {
+        label: 'Undo',
+        onClick: () => {
+          handleDeleteEntry(created.id);
+          a11yRef.current.announce(`Undid ${emotion.label} check-in.`);
+        },
+      };
+      if (options?.immediateToast) {
+        pendingSheetToastRef.current = null;
+        showToast(title, subtitle, undoAction, TOAST_CHECKIN_DURATION_MS);
+      } else {
+        pendingSheetToastRef.current = {
+          title,
+          subtitle,
+          action: undoAction,
+          durationMs: TOAST_CHECKIN_DURATION_MS,
+        };
+      }
+    },
+    [createEntry, handleDeleteEntry, setSelectedSync, showToast]
+  );
+
+  const handleUpdateEntry = useCallback(
+    (id: string, tags: ContextTag[], note: string) => {
+      if (latestEntryRef.current?.id === id) {
+        latestEntryRef.current = { ...latestEntryRef.current, tags, note };
+      }
+      setEntries((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, tags, note } : item))
+      );
+      showToast('Check-in updated', 'Context tags & note saved locally');
+    },
+    [showToast]
+  );
+
   const handleCommandQuickLog = useCallback(
     (emotion: EmotionDef) => {
       setQuickSheetOpen(false);
@@ -1258,7 +1359,7 @@ export default function App() {
       setActivePlayer(null);
       setPanicAnchorOpen(false);
       setHandoffNoteOpen(false);
-      handleFullLog(emotion, [], '');
+      handleFullLog(emotion, [], '', { immediateToast: true });
     },
     [handleFullLog]
   );
@@ -1498,10 +1599,31 @@ export default function App() {
 
   const handleDeleteRoutine = useCallback(
     (id: string) => {
+      const removedIndex = routines.findIndex((r) => r.id === id);
+      const removed = removedIndex >= 0 ? routines[removedIndex] : null;
       setRoutines((prev) => prev.filter((r) => r.id !== id));
-      showToast('Routine removed');
+      if (!removed) {
+        showToast('Routine removed');
+        return;
+      }
+      showToast(
+        `Removed ${removed.name}`,
+        `${removed.timeLabel} · ${removed.weekdayLabel}`,
+        {
+          label: 'Undo',
+          onClick: () => {
+            setRoutines((prev) => {
+              if (prev.some((r) => r.id === removed.id)) return prev;
+              const next = [...prev];
+              next.splice(Math.min(removedIndex, next.length), 0, removed);
+              return next;
+            });
+          },
+        },
+        5000
+      );
     },
-    [showToast]
+    [routines, showToast]
   );
 
   const handleToggleRoutine = useCallback(
@@ -1594,8 +1716,14 @@ export default function App() {
     setRoutineBuilderTarget(null);
     setPanicAnchorOpen(false);
     setHandoffNoteOpen(false);
-    setActivePlayer({ protocols: [p] });
-  }, []);
+    const { minutes, customized } = resetDurationRef.current;
+    const targetProtocol =
+      customized && p.type !== 'panic' && p.durationMin !== minutes
+        ? { ...p, durationMin: minutes, durationLabel: `${minutes} min` }
+        : p;
+    triggerAppHaptic('protocol');
+    setActivePlayer({ protocols: [targetProtocol] });
+  }, [triggerAppHaptic]);
 
   const handleResetAppDefaults = useCallback(() => {
     const prefersReduced = safePrefersReducedMotion();
@@ -1629,6 +1757,10 @@ export default function App() {
 
   const handleAddCoachMessage = useCallback((msg: CoachMessage) => {
     setCoachMessages((prev) => [...prev, msg]);
+  }, []);
+
+  const handleRemoveCoachMessage = useCallback((id: string) => {
+    setCoachMessages((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
   const handleClearCoach = useCallback(() => {
@@ -1862,6 +1994,7 @@ export default function App() {
                     entries={deferredEntries}
                     settings={effectiveSettings}
                     onDeleteEntry={handleDeleteEntry}
+                    onUpdateEntry={handleUpdateEntry}
                     onClearAll={handleClearAllEntries}
                     onResetDemoData={handleResetDemoData}
                     onOpenQuickCheckIn={handleOpenQuickSheet}
@@ -1930,6 +2063,7 @@ export default function App() {
                     wearableSensors={wearables.sensors}
                     pairedDeviceId={wearables.pairedDeviceId}
                     onAddMessage={handleAddCoachMessage}
+                    onRemoveMessage={handleRemoveCoachMessage}
                     onClearChat={handleClearCoach}
                     onLaunchProtocol={handleLaunchProtocol}
                     onOpenTherapistSummary={handleOpenTherapistSummary}
@@ -1990,6 +2124,10 @@ export default function App() {
             settings={effectiveSettings}
             onClose={() => setPanicAnchorOpen(false)}
             onComplete={handleCompleteProtocolSession}
+            onOpenCheckIn={() => {
+              setPanicAnchorOpen(false);
+              setQuickSheetOpen(true);
+            }}
           />
         )}
 
@@ -2159,6 +2297,7 @@ export default function App() {
             onLaunchPanicAnchor={handleLaunchPanicAnchor}
             onOpenTherapistSummary={handleOpenTherapistSummary}
             onOpenSettingsTab={handleOpenSettingsTab}
+            resetDurationMin={hasCustomResetDuration ? resetDurationMin : undefined}
             onSyncWatch={handleSyncWatch}
             onSimulateWatchCheckIn={handleSimulateWatchCheckIn}
             onSimulateStressSpike={handleSimulateStressSpike}

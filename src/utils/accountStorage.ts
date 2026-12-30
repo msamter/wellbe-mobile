@@ -1,3 +1,5 @@
+import { safeReadStorage, safeWriteStorage } from './storage';
+
 export const ACCOUNT_STORAGE_KEY = 'wellbe_account_v1';
 const LEGACY_PROFILE_STORAGE_KEY = 'wellbe_profile_v1';
 export const MAX_AVATAR_BYTES = 1_500_000; // 1.5 MB safe localStorage cap
@@ -21,37 +23,37 @@ export const AVATAR_PRESETS: AvatarPreset[] = [
   {
     id: 'indigo',
     label: 'Electric Indigo',
-    bg: 'linear-gradient(135deg, #3A00E5 0%, #1A004D 100%)',
-    fg: '#FEFEFE',
-    border: 'rgba(191, 178, 255, 0.48)',
+    bg: 'linear-gradient(135deg, var(--palette-electric-indigo) 0%, var(--palette-deep-plum) 100%)',
+    fg: 'var(--palette-near-white)',
+    border: 'var(--brand-accent-border)',
   },
   {
     id: 'lavender',
     label: 'Soft Lavender',
-    bg: 'linear-gradient(135deg, #BFB2FF 0%, #8C78F6 100%)',
-    fg: '#09001A',
-    border: 'rgba(26, 0, 77, 0.28)',
+    bg: 'linear-gradient(135deg, var(--palette-soft-lavender) 0%, color-mix(in srgb, var(--palette-soft-lavender) 74%, var(--surface-card)) 100%)',
+    fg: 'var(--palette-near-black)',
+    border: 'var(--border-strong)',
   },
   {
     id: 'chartreuse',
     label: 'Brand Chartreuse',
-    bg: 'linear-gradient(135deg, #EAFF00 0%, #C6DC00 100%)',
-    fg: '#09001A',
-    border: 'rgba(9, 0, 26, 0.3)',
+    bg: 'linear-gradient(135deg, var(--accent-highlight) 0%, var(--accent-highlight) 100%)',
+    fg: 'var(--accent-highlight-ink)',
+    border: 'var(--accent-highlight-border)',
   },
   {
     id: 'plum',
     label: 'Deep Plum',
-    bg: 'linear-gradient(135deg, #1A004D 0%, #09001A 100%)',
-    fg: '#BFB2FF',
-    border: 'rgba(191, 178, 255, 0.42)',
+    bg: 'linear-gradient(135deg, var(--palette-deep-plum) 0%, var(--palette-near-black) 100%)',
+    fg: 'var(--palette-soft-lavender)',
+    border: 'var(--brand-accent-border)',
   },
   {
     id: 'obsidian',
     label: 'Obsidian Slate',
-    bg: 'linear-gradient(135deg, #1B544A 0%, #0F352E 100%)',
-    fg: '#FEFEFE',
-    border: 'rgba(94, 199, 167, 0.45)',
+    bg: 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%)',
+    fg: 'var(--accent-primary-ink)',
+    border: 'var(--bio-mint-ring)',
   },
 ];
 
@@ -530,6 +532,8 @@ export function loadAccountState(): AccountState {
                   typeof inv.date === 'string' &&
                   typeof inv.description === 'string' &&
                   typeof inv.amount === 'string' &&
+                  typeof inv.paymentSummary === 'string' &&
+                  typeof inv.period === 'string' &&
                   (inv.status === 'Paid' || inv.status === 'Refunded')
               )
               .slice(0, 24)
@@ -556,22 +560,21 @@ export function loadAccountState(): AccountState {
     }
 
     // Safe one-way migration from legacy wellbe_profile_v1 if present
-    const rawLegacy = window.localStorage.getItem(LEGACY_PROFILE_STORAGE_KEY);
-    if (rawLegacy) {
-      const legacyParsed = JSON.parse(rawLegacy);
-      if (legacyParsed && typeof legacyParsed === 'object') {
-        const migratedProfile = sanitizeProfileBlock(legacyParsed);
-        const migratedState: AccountState = {
-          ...cloneDefaultAccountState(),
-          profile: migratedProfile,
-        };
-        try {
-          window.localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(migratedState));
-        } catch {
-          // Ignore write failures in private mode
-        }
-        return migratedState;
-      }
+    const migratedProfile = safeReadStorage(
+      LEGACY_PROFILE_STORAGE_KEY,
+      (legacyParsed) =>
+        legacyParsed && typeof legacyParsed === 'object'
+          ? sanitizeProfileBlock(legacyParsed)
+          : null,
+      () => null
+    );
+    if (migratedProfile) {
+      const migratedState: AccountState = {
+        ...cloneDefaultAccountState(),
+        profile: migratedProfile,
+      };
+      safeWriteStorage(ACCOUNT_STORAGE_KEY, migratedState);
+      return migratedState;
     }
   } catch {
     return cloneDefaultAccountState();
@@ -579,11 +582,6 @@ export function loadAccountState(): AccountState {
   return cloneDefaultAccountState();
 }
 
-export function saveAccountState(state: AccountState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota or private mode errors
-  }
+export function saveAccountState(state: AccountState): boolean {
+  return safeWriteStorage(ACCOUNT_STORAGE_KEY, state);
 }
