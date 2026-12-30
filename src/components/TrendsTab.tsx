@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   Area,
   Bar,
@@ -24,7 +24,10 @@ import { WearableSensors } from '../utils/wearablesStorage';
 import { BurnoutGauge } from './BurnoutGauge';
 import { getQuadrantStyle } from './AffectiveGlyphs';
 import { useDragToScroll } from '../hooks/useDragToScroll';
-import { useAccessibility } from '../context/AccessibilityContext';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
 import { ExpressiveButton, ExpressiveChip } from './ExpressiveControls';
 
@@ -33,6 +36,7 @@ const QUADRANT_PATTERN_MAP: Record<string, string> = {
   green: 'wb-pattern-green',
   blue: 'wb-pattern-blue',
   red: 'wb-pattern-red',
+  balanced: 'wb-pattern-balanced',
 };
 
 const TRENDS_TOOLTIP_STYLE: React.CSSProperties = {
@@ -76,12 +80,38 @@ const MOOD_DOMAIN: [number, number] = [1, 5];
 const MOOD_TICKS = [1, 2, 3, 4, 5];
 const BAR_RADIUS: [number, number, number, number] = [6, 6, 0, 0];
 
+const formatTooltipFullDateLabel = (
+  label: unknown,
+  payload?: readonly { payload?: { fullDate?: string; label?: string } }[]
+): string => {
+  const fullDate = payload?.[0]?.payload?.fullDate;
+  if (typeof fullDate === 'string' && fullDate.length > 0) return fullDate;
+  return typeof label === 'string' || typeof label === 'number' ? String(label) : '';
+};
+
 const formatMoodTooltipValue = (value: unknown): [string, string] => [
   typeof value === 'number' && Number.isFinite(value)
     ? `${value.toFixed(2)} / 5.0`
     : 'No log',
   'Mood avg',
 ];
+
+const formatCorrTooltipValue = (value: unknown, name: unknown): [string, string] => {
+  const label = typeof name === 'string' ? name : String(name ?? '');
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return ['—', label];
+  }
+  if (label === 'Mood') {
+    return [`${value.toFixed(2)} / 5.0`, 'Mood avg'];
+  }
+  if (label === 'Sleep (hrs)') {
+    return [`${value.toFixed(1)}h`, 'Sleep (hrs)'];
+  }
+  if (label === 'Steps') {
+    return [Math.round(value).toLocaleString(), 'Steps'];
+  }
+  return [value.toFixed(1), label];
+};
 
 const formatSleepTick = (v: number): string => `${v}h`;
 const formatStepsTick = (v: number): string =>
@@ -135,7 +165,19 @@ function buildFriendlyPatternCopy(
         body: `Check-ins averaged ${stats.belowAvg.toFixed(1)}/5 on shorter-sleep days compared with ${stats.aboveAvg.toFixed(1)}/5 after 7+ hours, suggesting daytime pacing and support mattered more this ${periodWord}.`,
       };
     }
-    const steadyAvg = stats.aboveAvg ?? fallbackAvgMood;
+    if (stats.aboveAvg !== null && stats.belowAvg === null) {
+      return {
+        headline: 'All logged days followed 7+ hours of sleep',
+        body: `Across your ${stats.sampleCount} paired days this ${periodWord}, every tracked night reached 7+ hours with an average mood of ${stats.aboveAvg.toFixed(1)}/5.`,
+      };
+    }
+    if (stats.belowAvg !== null && stats.aboveAvg === null) {
+      return {
+        headline: 'Logged days followed shorter sleep windows',
+        body: `All ${stats.sampleCount} paired days this ${periodWord} fell below 7 hours of sleep, averaging ${stats.belowAvg.toFixed(1)}/5 mood. Logging across a longer night will unlock a direct comparison.`,
+      };
+    }
+    const steadyAvg = stats.aboveAvg ?? stats.belowAvg ?? fallbackAvgMood;
     return {
       headline: 'Mood stayed fairly steady across different sleep lengths',
       body: `Over the past ${rangeDays} days, your mood stayed around ${steadyAvg !== null ? `${steadyAvg.toFixed(1)}/5` : 'a steady baseline'} across longer and shorter nights. Everyday moments and recovery breaks likely played just as big a role.`,
@@ -159,6 +201,18 @@ function buildFriendlyPatternCopy(
       body: `Lower-step days lined up with steadier moods this ${periodWord}, a gentle reminder that slower pacing and rest can be just as supportive as staying active.`,
     };
   }
+  if (stats.aboveAvg !== null && stats.belowAvg === null) {
+    return {
+      headline: 'All logged days reached 7,500+ daily steps',
+      body: `Every paired day this ${periodWord} met at least 7,500 steps with an average mood of ${stats.aboveAvg.toFixed(1)}/5, with no lower-step days to contrast yet.`,
+    };
+  }
+  if (stats.belowAvg !== null && stats.aboveAvg === null) {
+    return {
+      headline: 'All logged days fell below 7,500 steps',
+      body: `Across your ${stats.sampleCount} paired days this ${periodWord}, movement stayed under 7,500 steps with a ${stats.belowAvg.toFixed(1)}/5 average mood.`,
+    };
+  }
   return {
     headline: 'Mood stayed balanced across busier and quieter days',
     body: `Over the past ${rangeDays} days, your mood looked similar on higher- and lower-step days, pointing to comfortable pacing rather than any step target.`,
@@ -167,6 +221,7 @@ function buildFriendlyPatternCopy(
 
 interface TrendsTabProps {
   isActive?: boolean;
+  todayDateKey?: string;
   entries: MoodEntry[];
   biometrics: DailyBiometrics[];
   rangeDays: 7 | 30;
@@ -181,6 +236,7 @@ interface TrendsTabProps {
 export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
   ({
     isActive = true,
+    todayDateKey,
     entries,
     biometrics,
     rangeDays,
@@ -196,14 +252,16 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
       if (!isActive && lastAnalyticsRef.current) {
         return lastAnalyticsRef.current;
       }
-      const next = computeAnalytics(entries, biometrics, rangeDays);
+      const next = computeAnalytics(entries, biometrics, rangeDays, todayDateKey);
       lastAnalyticsRef.current = next;
       return next;
-    }, [isActive, entries, biometrics, rangeDays]);
+    }, [isActive, entries, biometrics, rangeDays, todayDateKey]);
 
     const a11y = useAccessibility();
-    const osReduced = useReducedMotion();
-    const reduceMotion = Boolean(osReduced || a11y.reduceMotion || settings.reduceMotion);
+    const effectiveReduceMotion = useEffectiveReduceMotion();
+    const reduceMotion = a11y.hasReduceMotionOverride
+      ? effectiveReduceMotion
+      : Boolean(effectiveReduceMotion || settings.reduceMotion);
     const calmMode = Boolean(a11y.calmMode || settings.calmMode);
 
     const fastSpring = getM3Spring('fastSpatial', { reduceMotion, calmMode });
@@ -219,12 +277,38 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
     const trendsRootRef = useRef<HTMLDivElement>(null);
     const tooltipsDismissedRef = useRef(false);
     const dayStripRef = useRef<HTMLDivElement>(null);
+    const dayBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
     useDragToScroll(dayStripRef, { axis: 'x' });
 
     useEffect(() => {
       const t = window.setTimeout(() => setStaggerActive(false), 280);
       return () => window.clearTimeout(t);
     }, []);
+
+    // Keep 'Now' or active day button visible inside horizontal strip on narrow (320px) screens
+    useEffect(() => {
+      if (!isActive || !dayStripRef.current) return;
+      const strip = dayStripRef.current;
+      const targetKey = selectedDateKey || defaultDateKey;
+      const btn = targetKey ? dayBtnRefs.current.get(targetKey) : null;
+      if (!btn) return;
+      if (strip.scrollWidth <= strip.clientWidth + 2) return;
+      const btnLeft = btn.offsetLeft;
+      const btnRight = btnLeft + btn.offsetWidth;
+      const viewLeft = strip.scrollLeft;
+      const viewRight = viewLeft + strip.clientWidth;
+      if (btnRight > viewRight - 4) {
+        strip.scrollTo({
+          left: btnRight - strip.clientWidth + 4,
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+      } else if (btnLeft < viewLeft + 4) {
+        strip.scrollTo({
+          left: Math.max(0, btnLeft - 4),
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+      }
+    }, [isActive, selectedDateKey, defaultDateKey, reduceMotion]);
 
     // Dismiss stuck Recharts hover tooltips via DOM attribute on scroll/tap-outside (active only while Trends is visible)
     useEffect(() => {
@@ -315,11 +399,11 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
           mood: d.avgMood,
           minMood: d.minMood,
           maxMood: d.maxMood,
-          sleepQuality: d.biometric.sleepQuality,
-          sleepHours: d.biometric.sleepHours,
-          steps: d.biometric.steps,
-          hrv: d.biometric.hrvMs,
-          restingHr: d.biometric.restingHr,
+          sleepQuality: d.hasBiometric ? d.biometric.sleepQuality : null,
+          sleepHours: d.hasBiometric ? d.biometric.sleepHours : null,
+          steps: d.hasBiometric ? d.biometric.steps : null,
+          hrv: d.hasBiometric ? d.biometric.hrvMs : null,
+          restingHr: d.hasBiometric ? d.biometric.restingHr : null,
           count: d.count,
         })),
       [analytics.dailySeries, rangeDays]
@@ -327,11 +411,14 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
 
     const handleChartClick = useCallback(
       (state: { activeTooltipIndex?: unknown } | null | undefined) => {
+        const rawIdx = state?.activeTooltipIndex;
         const idx =
-          typeof state?.activeTooltipIndex === 'number'
-            ? state.activeTooltipIndex
-            : -1;
-        const item = idx >= 0 ? chartSeries[idx] : undefined;
+          typeof rawIdx === 'number'
+            ? rawIdx
+            : typeof rawIdx === 'string' && rawIdx.trim() !== ''
+              ? Number.parseInt(rawIdx, 10)
+              : -1;
+        const item = Number.isInteger(idx) && idx >= 0 ? chartSeries[idx] : undefined;
         if (item?.dateKey) handleSelectDay(item.dateKey);
       },
       [chartSeries, handleSelectDay]
@@ -346,22 +433,25 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
     );
 
     const avgDailySteps = useMemo(() => {
-      if (analytics.dailySeries.length === 0) return 0;
-      const sum = analytics.dailySeries.reduce((acc, d) => acc + d.biometric.steps, 0);
-      return Math.round(sum / analytics.dailySeries.length);
+      const valid = analytics.dailySeries
+        .filter((d) => d.hasBiometric && Number.isFinite(d.biometric.steps))
+        .map((d) => d.biometric.steps);
+      if (valid.length === 0) return null;
+      return Math.round(valid.reduce((acc, v) => acc + v, 0) / valid.length);
     }, [analytics.dailySeries]);
 
     const chartDomains = useMemo(() => {
-      const sleepVals = analytics.dailySeries.map((d) => d.biometric.sleepHours);
-      const stepVals = analytics.dailySeries.map((d) => d.biometric.steps);
-      const minSleep = sleepVals.length > 0 ? Math.min(...sleepVals) : 5;
+      const bioDays = analytics.dailySeries.filter((d) => d.hasBiometric);
+      const sleepVals = bioDays
+        .map((d) => d.biometric.sleepHours)
+        .filter((v) => typeof v === 'number' && Number.isFinite(v));
+      const stepVals = bioDays
+        .map((d) => d.biometric.steps)
+        .filter((v) => typeof v === 'number' && Number.isFinite(v));
       const maxSleep = sleepVals.length > 0 ? Math.max(...sleepVals) : 9;
       const maxSteps = stepVals.length > 0 ? Math.max(...stepVals) : 10000;
 
-      const sleepOverlay: [number, number] = [
-        Math.max(0, Math.floor(Math.min(4, minSleep - 0.5))),
-        Math.ceil(Math.max(10, maxSleep + 0.5)),
-      ];
+      const sleepOverlay: [number, number] = [0, Math.ceil(Math.max(10, maxSleep + 0.5))];
       const stepsOverlay: [number, number] = [
         0,
         Math.max(12000, Math.ceil((maxSteps + 1000) / 2000) * 2000),
@@ -630,6 +720,7 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                         allowEscapeViewBox={TOOLTIP_ALLOW_ESCAPE}
                         wrapperStyle={tooltipWrapperStyle}
                         contentStyle={TRENDS_TOOLTIP_STYLE}
+                        labelFormatter={formatTooltipFullDateLabel}
                         formatter={formatMoodTooltipValue}
                       />
                       {analytics.avgScore !== null && (
@@ -700,6 +791,10 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                       return (
                         <m.button
                           key={day.dateKey}
+                          ref={(el) => {
+                            if (el) dayBtnRefs.current.set(day.dateKey, el);
+                            else dayBtnRefs.current.delete(day.dateKey);
+                          }}
                           type="button"
                           aria-pressed={active}
                           data-no-drag-scroll="true"
@@ -752,67 +847,74 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                   </div>
                 </div>
 
-                {/* Synchronized Selected-Day Context Bar */}
-                {selectedDay && (
-                  <m.div
-                    key={`context-${selectedDay.dateKey}`}
-                    initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={effectsSpring}
-                    aria-live="polite"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--ink-secondary)] tabular-nums">
-                      <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                        {selectedDay.fullDateLabel}
-                      </strong>
-                      {selectedDay.count > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {selectedDay.count} {selectedDay.count === 1 ? 'check-in' : 'check-ins'}
-                          </span>
-                        </>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        Sleep{' '}
+                {/* Synchronized Selected-Day Context Bar (persistent aria-live wrapper outside keyed motion node) */}
+                <div aria-live="polite" aria-atomic="true">
+                  {selectedDay && (
+                    <m.div
+                      key={`context-${selectedDay.dateKey}`}
+                      initial={reduceMotion ? false : { opacity: 0.45, y: 3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={effectsSpring}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--ink-secondary)] tabular-nums">
                         <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                          {wearableSensors.sleep
-                            ? `${selectedDay.biometric.sleepHours.toFixed(1)}h`
-                            : 'paused'}
+                          {selectedDay.fullDateLabel}
                         </strong>
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        HRV{' '}
-                        <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                          {wearableSensors.heartRateHrv
-                            ? `${selectedDay.biometric.hrvMs} ms`
-                            : 'paused'}
-                        </strong>
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {wearableSensors.steps ? (
+                        {selectedDay.count > 0 && (
                           <>
-                            <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                              {selectedDay.biometric.steps.toLocaleString()}
-                            </strong>{' '}
-                            steps
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {selectedDay.count} {selectedDay.count === 1 ? 'check-in' : 'check-ins'}
+                            </span>
                           </>
-                        ) : (
-                          'Steps paused'
                         )}
-                      </span>
-                    </div>
-                    {selectedDayTags.length > 0 && (
-                      <span className="wb-m3-eyebrow text-[var(--ink-muted)]">
-                        {selectedDayTags.join(' · ')}
-                      </span>
-                    )}
-                  </m.div>
-                )}
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Sleep{' '}
+                          <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                            {!wearableSensors.sleep
+                              ? 'paused'
+                              : selectedDay.hasBiometric
+                                ? `${selectedDay.biometric.sleepHours.toFixed(1)}h`
+                                : '—'}
+                          </strong>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          HRV{' '}
+                          <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                            {!wearableSensors.heartRateHrv
+                              ? 'paused'
+                              : selectedDay.hasBiometric
+                                ? `${selectedDay.biometric.hrvMs} ms`
+                                : '—'}
+                          </strong>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {!wearableSensors.steps ? (
+                            'Steps paused'
+                          ) : selectedDay.hasBiometric ? (
+                            <>
+                              <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                                {selectedDay.biometric.steps.toLocaleString()}
+                              </strong>{' '}
+                              steps
+                            </>
+                          ) : (
+                            'Steps —'
+                          )}
+                        </span>
+                      </div>
+                      {selectedDayTags.length > 0 && (
+                        <span className="wb-m3-eyebrow text-[var(--ink-muted)]">
+                          {selectedDayTags.join(' · ')}
+                        </span>
+                      )}
+                    </m.div>
+                  )}
+                </div>
               </div>
             </section>
           </div>
@@ -962,94 +1064,108 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
               </div>
             )}
 
-            <div
-              className="wb-chart-surface mt-4 h-52 w-full"
-              onMouseMove={revealTooltips}
-              onPointerDown={revealTooltips}
-            >
-              {isActive && (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} debounce={120}>
-                <ComposedChart
-                  data={chartSeries}
-                  margin={CORR_CHART_MARGIN}
-                  onClick={handleChartClick}
-                >
-                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    interval={xAxisInterval}
-                    tick={AXIS_TICK_STYLE}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    yAxisId="left"
-                    width={38}
-                    domain={
-                      corrMetric === 'sleep'
-                        ? chartDomains.sleepOverlay
-                        : chartDomains.stepsOverlay
-                    }
-                    tickFormatter={corrMetric === 'steps' ? formatStepsTick : formatSleepTick}
-                    tick={AXIS_TICK_STYLE}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    width={24}
-                    domain={MOOD_DOMAIN}
-                    ticks={MOOD_TICKS}
-                    tick={AXIS_TICK_STYLE}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    trigger="hover"
-                    isAnimationActive={false}
-                    allowEscapeViewBox={TOOLTIP_ALLOW_ESCAPE}
-                    wrapperStyle={tooltipWrapperStyle}
-                    contentStyle={TRENDS_TOOLTIP_STYLE}
-                  />
-                  <Bar
-                    yAxisId="left"
-                    dataKey={corrMetric === 'sleep' ? 'sleepHours' : 'steps'}
-                    name={corrMetric === 'sleep' ? 'Sleep (hrs)' : 'Steps'}
-                    fill="var(--q-blue-bg)"
-                    stroke="var(--q-blue-solid)"
-                    radius={BAR_RADIUS}
-                    barSize={rangeDays === 7 ? 24 : 8}
-                    isAnimationActive={!reduceMotion}
-                  />
-                  <Line
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="mood"
-                    name="Mood"
-                    stroke="var(--accent-primary)"
-                    strokeWidth={2.5}
-                    connectNulls
-                    isAnimationActive={!reduceMotion}
-                    dot={MOOD_LINE_DOT}
-                  />
-                </ComposedChart>
-                </ResponsiveContainer>
-              )}
-            </div>
+            {analytics.hasMoodData ? (
+              <div
+                className="wb-chart-surface mt-4 h-52 w-full"
+                onMouseMove={revealTooltips}
+                onPointerDown={revealTooltips}
+              >
+                {isActive && (
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} debounce={120}>
+                  <ComposedChart
+                    data={chartSeries}
+                    margin={CORR_CHART_MARGIN}
+                    onClick={handleChartClick}
+                  >
+                    <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      interval={xAxisInterval}
+                      tick={AXIS_TICK_STYLE}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="left"
+                      width={38}
+                      domain={
+                        corrMetric === 'sleep'
+                          ? chartDomains.sleepOverlay
+                          : chartDomains.stepsOverlay
+                      }
+                      tickFormatter={corrMetric === 'steps' ? formatStepsTick : formatSleepTick}
+                      tick={AXIS_TICK_STYLE}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      width={24}
+                      domain={MOOD_DOMAIN}
+                      ticks={MOOD_TICKS}
+                      tick={AXIS_TICK_STYLE}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      trigger="hover"
+                      isAnimationActive={false}
+                      allowEscapeViewBox={TOOLTIP_ALLOW_ESCAPE}
+                      wrapperStyle={tooltipWrapperStyle}
+                      contentStyle={TRENDS_TOOLTIP_STYLE}
+                      labelFormatter={formatTooltipFullDateLabel}
+                      formatter={formatCorrTooltipValue}
+                    />
+                    <Bar
+                      yAxisId="left"
+                      dataKey={corrMetric === 'sleep' ? 'sleepHours' : 'steps'}
+                      name={corrMetric === 'sleep' ? 'Sleep (hrs)' : 'Steps'}
+                      fill="var(--q-blue-bg)"
+                      stroke="var(--q-blue-solid)"
+                      radius={BAR_RADIUS}
+                      barSize={rangeDays === 7 ? 24 : 8}
+                      isAnimationActive={!reduceMotion}
+                    />
+                    <Line
+                      yAxisId="right"
+                      type="monotone"
+                      dataKey="mood"
+                      name="Mood"
+                      stroke="var(--accent-primary)"
+                      strokeWidth={2.5}
+                      connectNulls
+                      isAnimationActive={!reduceMotion}
+                      dot={MOOD_LINE_DOT}
+                    />
+                  </ComposedChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4 flex h-44 items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] p-6 text-center text-xs text-[var(--ink-muted)]">
+                Log at least one emotional check-in to compare{' '}
+                {corrMetric === 'sleep' ? 'sleep duration' : 'daily steps'} alongside mood across{' '}
+                {rangeDays} days.
+              </div>
+            )}
 
             {/* Quiet Everyday Context Footer (No Pearson r, No Cluttering Sub-Metrics) */}
             <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-muted)] tabular-nums">
               <span>
                 {corrMetric === 'sleep' ? (
-                  <>
-                    Average sleep{' '}
-                    <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
-                      {analytics.avgSleepHours.toFixed(1)}h
-                    </strong>{' '}
-                    per night
-                  </>
-                ) : (
+                  analytics.hasBiometricData ? (
+                    <>
+                      Average sleep{' '}
+                      <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
+                        {analytics.avgSleepHours.toFixed(1)}h
+                      </strong>{' '}
+                      per night
+                    </>
+                  ) : (
+                    'No synced sleep nights in window'
+                  )
+                ) : avgDailySteps !== null ? (
                   <>
                     Average{' '}
                     <strong className="wb-m3-label-strong text-[var(--ink-primary)]">
@@ -1057,6 +1173,8 @@ export const TrendsTab: React.FC<TrendsTabProps> = React.memo(
                     </strong>{' '}
                     steps per day
                   </>
+                ) : (
+                  'No synced step counts in window'
                 )}
               </span>
               <span className="wb-m3-eyebrow text-[var(--ink-muted)]">

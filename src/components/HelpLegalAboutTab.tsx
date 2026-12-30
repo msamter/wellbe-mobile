@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   FileText,
@@ -17,6 +18,7 @@ import {
   RELEASE_NOTES,
   TERMS_OF_USE_SECTIONS,
 } from '../data/appMeta';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { BentoSummaryPill, SettingsBentoAccordion } from './SettingsBentoAccordion';
 
 export interface HelpLegalAboutTabProps {
@@ -38,21 +40,21 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
   const [resetDoneNotice, setResetDoneNotice] = useState(false);
 
   const resetTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const cancelResetBtnRef = useRef<HTMLButtonElement | null>(null);
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
   const resetNoticeTimerRef = useRef<number | null>(null);
   const focusRafRef = useRef<number | null>(null);
 
   const isSectionExpanded = (key: AboutSectionKey) => openSectionId === key;
 
-  const scheduleFocusTrigger = () => {
+  const scheduleFocusTrigger = useCallback(() => {
     if (focusRafRef.current !== null) {
       window.cancelAnimationFrame(focusRafRef.current);
     }
     focusRafRef.current = window.requestAnimationFrame(() => {
       focusRafRef.current = null;
-      resetTriggerRef.current?.focus();
+      resetTriggerRef.current?.focus({ preventScroll: true });
     });
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -61,29 +63,12 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
     };
   }, []);
 
-  // Move focus into confirmation dialog on open and trap Escape so it closes only the prompt
-  useEffect(() => {
-    if (!confirmResetOpen) return;
-    cancelResetBtnRef.current?.focus();
-
-    const handleEscapeCapture = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      setConfirmResetOpen(false);
-      scheduleFocusTrigger();
-    };
-
-    document.addEventListener('keydown', handleEscapeCapture, true);
-    return () => {
-      document.removeEventListener('keydown', handleEscapeCapture, true);
-    };
-  }, [confirmResetOpen]);
-
-  const handleCancelReset = () => {
+  const handleCancelReset = useCallback(() => {
     setConfirmResetOpen(false);
     scheduleFocusTrigger();
-  };
+  }, [scheduleFocusTrigger]);
+
+  useFocusTrap(confirmDialogRef, handleCancelReset, confirmResetOpen);
 
   const handleConfirmReset = () => {
     onResetAppDefaults();
@@ -132,7 +117,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
       {/* App Version Summary Card */}
       <section
         aria-labelledby="about-version-heading"
-        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3.5"
+        className="select-text rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3.5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -178,7 +163,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
           isOpen={isSectionExpanded('releases')}
           onToggle={() => onToggleSection('releases')}
         >
-          <div className="space-y-2.5">
+          <div className="select-text space-y-2.5">
             {RELEASE_NOTES.map((release) => (
               <article
                 key={release.version}
@@ -217,7 +202,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
           isOpen={isSectionExpanded('privacy')}
           onToggle={() => onToggleSection('privacy')}
         >
-          <div className="space-y-2.5">
+          <div className="select-text space-y-2.5">
             {PRIVACY_POLICY_SECTIONS.map((sec) => (
               <div
                 key={sec.id}
@@ -242,7 +227,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
           isOpen={isSectionExpanded('terms')}
           onToggle={() => onToggleSection('terms')}
         >
-          <div className="space-y-2.5">
+          <div className="select-text space-y-2.5">
             {TERMS_OF_USE_SECTIONS.map((sec) => (
               <div
                 key={sec.id}
@@ -276,7 +261,7 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
             >
               <RotateCcw className="h-4 w-4" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 select-text">
               <h3
                 id="about-reset-heading"
                 className="text-sm font-semibold text-[var(--ink-primary)]"
@@ -293,47 +278,59 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
             </div>
           </div>
 
-          {!confirmResetOpen ? (
-            <div className="wb-pane-header-row mt-4">
-              <div className="wb-pane-item-actions">
-                <button
-                  ref={resetTriggerRef}
-                  type="button"
-                  data-no-drag-scroll="true"
-                  onClick={() => setConfirmResetOpen(true)}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-center text-xs font-semibold leading-snug transition-colors hover:bg-[var(--q-red-bg)]"
-                  style={{
-                    borderColor: 'var(--q-red-border)',
-                    backgroundColor: 'var(--surface-card)',
-                    color: 'var(--q-red-fg)',
-                  }}
-                >
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                  <span>Reset to Defaults…</span>
-                </button>
-              </div>
-
-              {resetDoneNotice && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--bio-mint)]"
-                >
-                  <FileText className="h-3.5 w-3.5 shrink-0" />
-                  <span>Defaults restored (check-ins kept)</span>
-                </span>
-              )}
+          <div className="wb-pane-header-row mt-4">
+            <div className="wb-pane-item-actions">
+              <button
+                ref={resetTriggerRef}
+                type="button"
+                data-no-drag-scroll="true"
+                aria-expanded={confirmResetOpen}
+                onClick={() => setConfirmResetOpen(true)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-center text-xs font-semibold leading-snug transition-colors hover:bg-[var(--q-red-bg)]"
+                style={{
+                  borderColor: 'var(--q-red-border)',
+                  backgroundColor: 'var(--surface-card)',
+                  color: 'var(--q-red-fg)',
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <span>Reset to Defaults…</span>
+              </button>
             </div>
-          ) : (
+
+            {resetDoneNotice && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--bio-mint)]"
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span>Defaults restored (check-ins kept)</span>
+              </span>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {confirmResetOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            style={{ zIndex: 'calc(var(--z-modal) + 4)', backgroundColor: 'var(--scrim-bg)' }}
+            className="fixed inset-0 flex items-center justify-center p-4"
+            onClick={handleCancelReset}
+          >
             <div
+              ref={confirmDialogRef}
               role="alertdialog"
-              aria-modal="false"
+              aria-modal="true"
               aria-labelledby="about-reset-confirm-title"
               aria-describedby="about-reset-confirm-desc"
-              className="mt-4 rounded-xl border p-3.5"
+              tabIndex={-1}
+              className="wb-surface w-full max-w-md rounded-2xl border p-4 shadow-lg focus:outline-none sm:p-5"
               style={{
-                backgroundColor: 'var(--q-red-bg)',
                 borderColor: 'var(--q-red-border)',
               }}
+              onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle
@@ -343,13 +340,13 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
                 <div className="min-w-0 flex-1">
                   <p
                     id="about-reset-confirm-title"
-                    className="text-xs font-semibold text-[var(--q-red-fg)]"
+                    className="text-sm font-semibold text-[var(--q-red-fg)]"
                   >
                     Confirm Reset to Defaults?
                   </p>
                   <p
                     id="about-reset-confirm-desc"
-                    className="wb-prose mt-1 text-xs leading-relaxed text-[var(--ink-primary)]"
+                    className="wb-prose mt-1.5 text-xs leading-relaxed text-[var(--ink-primary)]"
                   >
                     This restores app preferences, theme, accessibility settings, wearable
                     toggles, and routine pacing to defaults. Saved mood check-ins stay intact.
@@ -357,13 +354,13 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
                 </div>
               </div>
 
-              <div className="wb-pane-item-actions mt-3">
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <button
-                  ref={cancelResetBtnRef}
                   type="button"
+                  data-autofocus="true"
                   data-no-drag-scroll="true"
                   onClick={handleCancelReset}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                 >
                   Cancel
                 </button>
@@ -382,9 +379,9 @@ export const HelpLegalAboutTab: React.FC<HelpLegalAboutTabProps> = ({
                 </button>
               </div>
             </div>
-          )}
-        </section>
-      </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

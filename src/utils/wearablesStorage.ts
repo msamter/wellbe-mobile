@@ -236,11 +236,12 @@ export function readWearablesState(): WearableSettingsState {
   }
 }
 
-export function writeWearablesState(state: WearableSettingsState): void {
-  if (typeof window === 'undefined') return;
+export function writeWearablesState(state: WearableSettingsState): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     window.localStorage.setItem(WEARABLES_STORAGE_KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Ignore storage quota or private browsing errors gracefully
+    return false;
   }
 }

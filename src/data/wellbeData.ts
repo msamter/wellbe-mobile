@@ -40,7 +40,7 @@ export const DAY_WINDOWS: Array<{
   { id: 'morn', shortLabel: 'Morn', fullLabel: 'Morning', rangeLabel: '6:00 AM to 11:59 AM' },
   { id: 'mid', shortLabel: 'Mid', fullLabel: 'Midday', rangeLabel: '12:00 PM to 3:59 PM' },
   { id: 'aft', shortLabel: 'Aft', fullLabel: 'Afternoon', rangeLabel: '4:00 PM to 7:59 PM' },
-  { id: 'eve', shortLabel: 'Eve', fullLabel: 'Evening', rangeLabel: '8:00 PM to 11:59 PM' },
+  { id: 'eve', shortLabel: 'Eve', fullLabel: 'Evening', rangeLabel: '8:00 PM to 5:59 AM' },
 ];
 
 /**
@@ -156,7 +156,7 @@ export const EMOTIONS_16: EmotionDef[] = [
     label: 'Rested',
     quadrant: 'green',
     quadrantLabel: 'Green',
-    bucket: 'steady',
+    bucket: 'calm',
     score: 3.6,
     energy: 'low',
     pleasantness: 'pleasant',
@@ -507,8 +507,10 @@ export function toLocalDateKey(date: Date): string {
 }
 
 export function getDayWindowFromHour(hour: number): DayWindow {
-  if (hour < 12) return 'morn';
-  if (hour < 16) return 'mid';
-  if (hour < 20) return 'aft';
+  const normalized = Number.isFinite(hour) ? ((Math.floor(hour) % 24) + 24) % 24 : 12;
+  if (normalized < 6) return 'eve';
+  if (normalized < 12) return 'morn';
+  if (normalized < 16) return 'mid';
+  if (normalized < 20) return 'aft';
   return 'eve';
 }

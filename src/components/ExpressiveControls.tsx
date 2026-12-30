@@ -1,7 +1,10 @@
 import React, { forwardRef } from 'react';
-import { m, useReducedMotion, type HTMLMotionProps } from 'motion/react';
+import { m, type HTMLMotionProps } from 'motion/react';
 import { Check } from 'lucide-react';
-import { useAccessibility } from '../context/AccessibilityContext';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import {
   getM3Spring,
   m3Shapes,
@@ -100,9 +103,8 @@ export const ExpressiveButton = React.memo(
       },
       ref
     ) => {
-      const osReduced = useReducedMotion();
-      const { reduceMotion: appReduced, calmMode } = useAccessibility();
-      const reduceMotion = Boolean(osReduced || appReduced);
+      const { calmMode } = useAccessibility();
+      const reduceMotion = useEffectiveReduceMotion();
       const dims = SIZE_MAP[size];
       const palette = getButtonVariantStyles(variant, selected);
 
@@ -184,7 +186,7 @@ export const ExpressiveIconButton = React.memo(
     (
       {
         variant = 'standard',
-        toggled = false,
+        toggled,
         size = 44,
         ariaLabel,
         children,
@@ -197,12 +199,14 @@ export const ExpressiveIconButton = React.memo(
       },
       ref
     ) => {
-      const osReduced = useReducedMotion();
-      const { reduceMotion: appReduced, calmMode } = useAccessibility();
-      const reduceMotion = Boolean(osReduced || appReduced);
+      const { calmMode } = useAccessibility();
+      const reduceMotion = useEffectiveReduceMotion();
+      const isToggled = Boolean(toggled);
+      const resolvedPressed =
+        rest['aria-pressed'] !== undefined ? rest['aria-pressed'] : toggled;
 
       const getColors = (): React.CSSProperties => {
-        if (toggled) {
+        if (isToggled) {
           return {
             backgroundColor: m3SurfaceTokens.primary,
             color: m3SurfaceTokens.onPrimary,
@@ -248,7 +252,6 @@ export const ExpressiveIconButton = React.memo(
           ref={ref}
           type={type}
           aria-label={ariaLabel}
-          aria-pressed={rest['aria-pressed'] ?? toggled}
           disabled={disabled}
           onClick={onClick}
           whileHover={disabled || reduceMotion ? undefined : { scale: 1.05 }}
@@ -261,7 +264,7 @@ export const ExpressiveIconButton = React.memo(
                 }
           }
           animate={{
-            borderRadius: toggled ? m3Shapes.squircle : m3Shapes.pill,
+            borderRadius: isToggled ? m3Shapes.squircle : m3Shapes.pill,
           }}
           transition={spring}
           className={`inline-flex shrink-0 select-none items-center justify-center p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
@@ -273,6 +276,7 @@ export const ExpressiveIconButton = React.memo(
             ...style,
           }}
           {...rest}
+          {...(resolvedPressed !== undefined ? { 'aria-pressed': resolvedPressed } : {})}
         >
           {children}
         </m.button>
@@ -320,9 +324,8 @@ export const ExpressiveChip = React.memo(
       },
       ref
     ) => {
-      const osReduced = useReducedMotion();
-      const { reduceMotion: appReduced, calmMode } = useAccessibility();
-      const reduceMotion = Boolean(osReduced || appReduced);
+      const { calmMode } = useAccessibility();
+      const reduceMotion = useEffectiveReduceMotion();
 
       const spring = reduceMotion
         ? m3Springs.instant

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   BarChart3,
   Layers,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AppTab } from '../types/wellbe';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
+import { useEffectiveReduceMotion } from '../context/AccessibilityContext';
 import { useScrollChromeVisibility } from '../hooks/useScrollChromeVisibility';
 
 const NotepadIcon: React.FC<{ className?: string; 'aria-hidden'?: boolean }> = ({
@@ -82,6 +83,8 @@ interface ExpandingCapsuleDockProps {
   locked: boolean;
   plainLanguage: boolean;
   quickCheckInOpen: boolean;
+  readingComfort?: boolean;
+  showBottomVeil?: boolean;
   reduceMotion?: boolean;
   calmMode?: boolean;
 }
@@ -96,6 +99,8 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
     locked,
     plainLanguage,
     quickCheckInOpen,
+    readingComfort = false,
+    showBottomVeil = true,
     reduceMotion = false,
     calmMode = false,
   }) => {
@@ -125,10 +130,10 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       );
     }, [activeTab]);
 
-    // Synchronously measure active pill geometry before paint on tab or label changes
+    // Synchronously measure active pill geometry before paint on tab, label, or Reading Comfort changes
     useLayoutEffect(() => {
       measureActivePill();
-    }, [measureActivePill, plainLanguage]);
+    }, [measureActivePill, plainLanguage, readingComfort]);
 
     // Keep sliding pill pixel-aligned on viewport resize, orientation change, or font-scale shifts
     useEffect(() => {
@@ -166,8 +171,8 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
       tabRefs.current[nextIdx]?.focus();
     };
 
-    const osReduced = useReducedMotion();
-    const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
+    const appEffectiveReduceMotion = useEffectiveReduceMotion();
+    const effectiveReduceMotion = Boolean(appEffectiveReduceMotion || reduceMotion);
 
     const fastSpring = getM3Spring('fastSpatial', {
       reduceMotion: effectiveReduceMotion,
@@ -179,7 +184,13 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
     });
 
     return (
-      <m.nav
+      <>
+        <div
+          aria-hidden="true"
+          data-hidden={!showBottomVeil || !isVisible ? 'true' : 'false'}
+          className="wb-edge-veil-bottom"
+        />
+        <m.nav
         aria-label="Primary navigation"
         aria-hidden={locked || undefined}
         inert={locked}
@@ -331,6 +342,7 @@ export const ExpandingCapsuleDock: React.FC<ExpandingCapsuleDockProps> = React.m
           </m.span>
         </m.button>
       </m.nav>
+      </>
     );
   }
 );

@@ -199,6 +199,15 @@ export function useViewportEdgeRecession(
     const evaluateFrame = () => {
       rafId = null;
 
+      if (optionsRef.current.disabled || document.hidden) {
+        if (optionsRef.current.disabled) {
+          lastEvalScrollTop = -1;
+          syncEdgeVeils(false, false);
+          clearAllNodes();
+        }
+        return;
+      }
+
       let forced = false;
       if (needsNodeRefresh) {
         refreshNodes();
@@ -207,13 +216,6 @@ export function useViewportEdgeRecession(
       if (needsMetricsRefresh) {
         refreshMetrics();
         forced = true;
-      }
-
-      if (optionsRef.current.disabled) {
-        lastEvalScrollTop = -1;
-        syncEdgeVeils(false, false);
-        clearAllNodes();
-        return;
       }
 
       const scroller = (document.scrollingElement as HTMLElement) || document.documentElement;
@@ -343,26 +345,38 @@ export function useViewportEdgeRecession(
     };
 
     const scheduleFrame = () => {
-      if (rafId !== null) return;
+      if (rafId !== null || optionsRef.current.disabled || document.hidden) return;
       rafId = window.requestAnimationFrame(evaluateFrame);
     };
 
     const scheduleFullRecalc = () => {
       needsNodeRefresh = true;
       needsMetricsRefresh = true;
+      if (optionsRef.current.disabled) {
+        lastEvalScrollTop = -1;
+        syncEdgeVeils(false, false);
+        clearAllNodes();
+        return;
+      }
+      if (document.hidden) return;
       scheduleFrame();
     };
 
     triggerRecalcRef.current = scheduleFullRecalc;
 
     const onScroll = () => {
-      if (optionsRef.current.disabled) return;
+      if (optionsRef.current.disabled || document.hidden) return;
       scheduleFrame();
     };
     const onResize = () => {
       needsMetricsRefresh = true;
-      if (optionsRef.current.disabled) return;
+      if (optionsRef.current.disabled || document.hidden) return;
       scheduleFrame();
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden && !optionsRef.current.disabled) {
+        scheduleFullRecalc();
+      }
     };
 
     const motionMq = safeMatchMedia('(prefers-reduced-motion: reduce)');
@@ -371,10 +385,11 @@ export function useViewportEdgeRecession(
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const resizeObserver = new ResizeObserver(() => {
       needsMetricsRefresh = true;
-      if (optionsRef.current.disabled) return;
+      if (optionsRef.current.disabled || document.hidden) return;
       scheduleFrame();
     });
     resizeObserver.observe(container);
@@ -393,7 +408,7 @@ export function useViewportEdgeRecession(
     };
 
     const mutationObserver = new MutationObserver((mutations) => {
-      if (optionsRef.current.disabled || needsNodeRefresh) return;
+      if (optionsRef.current.disabled || document.hidden || needsNodeRefresh) return;
       for (let i = 0; i < mutations.length; i += 1) {
         const m = mutations[i];
         if (hasRecedeNodeInList(m.addedNodes) || hasRecedeNodeInList(m.removedNodes)) {
@@ -420,6 +435,7 @@ export function useViewportEdgeRecession(
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cleanupMotionListener();
       resizeObserver.disconnect();
       mutationObserver.disconnect();

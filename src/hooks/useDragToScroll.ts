@@ -312,12 +312,15 @@ export function useGlobalDragToScroll({
       }
       activeOverscrollPx = 0;
       if (!animate || isReduceMotionActive(reduceMotionRef.current)) {
+        stage.style.transition = 'none';
+        stage.style.transform = '';
+        void stage.offsetHeight;
         stage.style.willChange = '';
         stage.style.transition = '';
-        stage.style.transform = '';
         return;
       }
-      stage.style.transition = 'transform 340ms cubic-bezier(0.22, 1.18, 0.36, 1)';
+      stage.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+      void stage.offsetHeight;
       stage.style.transform = 'translate3d(0, 0, 0)';
       overscrollClearTimer = window.setTimeout(() => {
         if (stage) {
@@ -326,7 +329,7 @@ export function useGlobalDragToScroll({
           stage.style.transform = '';
         }
         overscrollClearTimer = null;
-      }, 360);
+      }, 240);
     };
 
     const stopMomentum = () => {
@@ -514,10 +517,12 @@ export function useGlobalDragToScroll({
       if (axis === 'carousel-x' && carouselReg) {
         const threshold = carouselReg.swipeThreshold ?? 44;
         resetCarouselTransform(carouselReg);
-        if (finalDx <= -threshold || (finalDx <= -16 && velocityPxPerFrame > 7)) {
-          carouselReg.onSwipeLeft();
-        } else if (finalDx >= threshold || (finalDx >= 16 && velocityPxPerFrame < -7)) {
-          carouselReg.onSwipeRight();
+        if (allowMomentum) {
+          if (finalDx <= -threshold || (finalDx <= -16 && velocityPxPerFrame > 7)) {
+            carouselReg.onSwipeLeft();
+          } else if (finalDx >= threshold || (finalDx >= 16 && velocityPxPerFrame < -7)) {
+            carouselReg.onSwipeRight();
+          }
         }
         return;
       }
@@ -579,10 +584,10 @@ export function useGlobalDragToScroll({
             targets.vertical === getDocumentScroller() &&
             cachedMaxScrollY > 8 &&
             !isReduceMotionActive(reduceMotionRef.current);
-        } else if (targets.horizontal) {
+        } else if (horizontalDominant && targets.horizontal) {
           lockedAxis = 'x';
           startScrollLeft = targets.horizontal.scrollLeft;
-        } else if (targets.carousel) {
+        } else if (horizontalDominant && targets.carousel) {
           lockedAxis = 'carousel-x';
           activeCarousel = carouselRegistry.get(targets.carousel) ?? null;
         } else {

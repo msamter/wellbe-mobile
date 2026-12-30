@@ -308,9 +308,9 @@ export const QuickCheckInSheet: React.FC<QuickCheckInSheetProps> = React.memo(
             </div>
           </div>
 
-          {/* Full-Viewport Equal-Height 2x8 Emotion Grid (100% height, zero dead space, zero scroll, identical glow & expressive physics) */}
+          {/* Full-Viewport Equal-Height 2x8 Emotion Grid (zero scroll on tall screens; smooth scroll on short landscape viewports) */}
           <div
-            className="flex min-h-0 flex-1 flex-col overflow-visible pt-2.5 sm:pt-3"
+            className="hide-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pt-2.5 sm:pt-3"
             style={{
               paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
             }}
@@ -414,6 +414,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
 
   const removeStep = (idx: number) => {
     setSteps((prev) => prev.filter((_, i) => i !== idx));
+    clearValidation();
   };
 
   const adjustStepDuration = (idx: number, delta: number) => {
@@ -428,13 +429,14 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    const trimmedName = name.trim().slice(0, 80);
+    if (!trimmedName) {
       setValidationError('Please enter a name for this routine.');
       setValidationField('name');
       document.getElementById('routine-name')?.focus();
       return;
     }
-    if (!/^\d{2}:\d{2}$/.test(time)) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
       setValidationError('Please select a valid scheduled time.');
       setValidationField('time');
       document.getElementById('routine-time')?.focus();
@@ -455,12 +457,15 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
 
     onSave({
       id: initial?.id ?? `routine-${Date.now()}`,
-      name: name.trim(),
+      name: trimmedName,
       time,
       timeLabel: formatTime12(time),
       weekdays,
       weekdayLabel: summarizeWeekdays(weekdays),
-      steps,
+      steps: steps.map((st) => ({
+        ...st,
+        durationMin: Math.max(1, Math.min(15, Math.round(st.durationMin || 1))),
+      })),
       enabled: initial?.enabled ?? true,
     });
     onClose();
@@ -527,6 +532,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                 id="routine-name"
                 data-autofocus="true"
                 type="text"
+                maxLength={80}
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -562,7 +568,11 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
 
           <div>
             <p className="mb-1.5 text-xs font-medium text-[var(--ink-muted)]">Active weekdays</p>
-            <div className="grid grid-cols-7 gap-1">
+            <div
+              role="group"
+              aria-label="Active weekdays"
+              className="grid grid-cols-4 gap-1.5 sm:grid-cols-7"
+            >
               {WEEKDAYS.map((d) => {
                 const active = weekdays.includes(d);
                 return (
@@ -571,7 +581,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                     type="button"
                     onClick={() => toggleDay(d)}
                     aria-pressed={active}
-                    className="min-h-[44px] min-w-0 rounded-lg px-1 text-xs font-semibold"
+                    className="min-h-[44px] min-w-[44px] rounded-lg px-2 text-xs font-semibold"
                     style={{
                       backgroundColor: active
                         ? 'var(--accent-primary)'
@@ -603,16 +613,20 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
               <div className="space-y-1.5">
                 {steps.map((st, idx) => {
                   const proto = RESET_PROTOCOLS.find((p) => p.id === st.protocolId);
+                  const stepLabel = proto?.shortTitle ?? st.protocolId;
                   return (
                     <div
                       key={`${st.protocolId}-${idx}`}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] py-1.5 pl-3 pr-1.5 text-xs"
                     >
-                      <span className="min-w-0 flex-1 truncate font-medium text-[var(--ink-primary)]">
-                        {String(idx + 1).padStart(2, '0')}. {proto?.shortTitle ?? st.protocolId}
+                      <span className="min-w-[10.5rem] flex-1 truncate font-medium text-[var(--ink-primary)]">
+                        {String(idx + 1).padStart(2, '0')}. {stepLabel}
                       </span>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <span className="sr-only">Reset Duration</span>
+                      <div
+                        role="group"
+                        aria-label={`Duration controls for ${stepLabel}`}
+                        className="ml-auto flex shrink-0 items-center gap-1"
+                      >
                         <button
                           type="button"
                           onClick={() => adjustStepDuration(idx, -1)}
@@ -770,6 +784,7 @@ export const NudgesModal: React.FC<NudgesModalProps> = ({
               type="button"
               role="switch"
               aria-checked={dndEnabled}
+              aria-label={`${dndEnabled ? 'Paused' : 'Active'} — Do Not Disturb all predictive nudges`}
               onClick={onToggleDnd}
               className="min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-semibold"
               style={{
@@ -799,6 +814,7 @@ export const NudgesModal: React.FC<NudgesModalProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={n.enabled}
+                    aria-label={`${n.enabled ? 'Enabled' : 'Muted'} — ${n.timeLabel} ${n.title}`}
                     onClick={() => onToggleWindow(n.id)}
                     className="min-h-[44px] shrink-0 rounded-xl border border-[var(--border-hairline)] px-3 text-xs font-semibold"
                     style={{
@@ -838,6 +854,13 @@ interface TherapistSummaryModalProps {
   entries: MoodEntry[];
   biometrics: DailyBiometrics[];
   rangeDays: 7 | 30;
+  todayDateKey?: string;
+  deviceName?: string | null;
+  wearableSensors?: {
+    heartRateHrv: boolean;
+    sleep: boolean;
+    steps: boolean;
+  };
   onClose: () => void;
 }
 
@@ -845,6 +868,9 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
   entries,
   biometrics,
   rangeDays,
+  todayDateKey,
+  deviceName,
+  wearableSensors,
   onClose,
 }) => {
   const a11y = useAccessibility();
@@ -853,39 +879,53 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
   useFocusTrap(modalRef, onClose, true);
   useDragToScroll(summaryPreRef, { axis: 'y' });
 
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const copyTimerRef = useRef<number | null>(null);
+  const [actionStatus, setActionStatus] = useState<
+    'idle' | 'copied' | 'copy-failed' | 'print-failed' | 'download-failed'
+  >('idle');
+  const statusTimerRef = useRef<number | null>(null);
   const analytics = useMemo(
-    () => computeAnalytics(entries, biometrics, rangeDays),
-    [entries, biometrics, rangeDays]
+    () => computeAnalytics(entries, biometrics, rangeDays, todayDateKey),
+    [entries, biometrics, rangeDays, todayDateKey]
   );
   const summaryText = useMemo(
-    () => buildTherapistSummaryText(analytics, entries),
-    [analytics, entries]
+    () =>
+      buildTherapistSummaryText(analytics, entries, {
+        deviceName,
+        sensors: wearableSensors,
+      }),
+    [analytics, entries, deviceName, wearableSensors]
   );
 
   useEffect(() => {
     return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current);
       }
     };
   }, []);
 
-  const handleCopy = async () => {
-    const copied = await safeCopyText(summaryText);
-    setCopyStatus(copied ? 'copied' : 'failed');
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => {
-      copyTimerRef.current = null;
-      setCopyStatus('idle');
-    }, 2200);
+  const showTransientStatus = (
+    next: 'copied' | 'copy-failed' | 'print-failed' | 'download-failed'
+  ) => {
+    setActionStatus(next);
+    if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = window.setTimeout(() => {
+      statusTimerRef.current = null;
+      setActionStatus('idle');
+    }, 2600);
   };
 
-  return (
+  const handleCopy = async () => {
+    const copied = await safeCopyText(summaryText);
+    showTransientStatus(copied ? 'copied' : 'copy-failed');
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       style={{ zIndex: 'var(--z-modal)', backgroundColor: 'var(--scrim-bg)' }}
-      className="fixed inset-0 flex items-center justify-center p-3 sm:p-4"
+      className="wb-print-root fixed inset-0 flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -894,7 +934,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
         aria-modal="true"
         aria-labelledby="therapist-summary-title"
         tabIndex={-1}
-        className="wb-surface flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl p-5 sm:p-6"
+        className="wb-surface wb-print-sheet flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl p-5 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -917,7 +957,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Therapist Summary"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
+            className="wb-no-print flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -925,25 +965,29 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
 
         <pre
           ref={summaryPreRef}
-          className="wb-prose mt-4 flex-1 select-text overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 font-mono-tabular text-xs leading-relaxed text-[var(--ink-primary)]"
+          className="wb-prose wb-print-scroll mt-4 flex-1 select-text overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 font-mono-tabular text-xs leading-relaxed text-[var(--ink-primary)]"
         >
           {summaryText}
         </pre>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-4 pb-[env(safe-area-inset-bottom,0px)]">
+        <div className="wb-no-print mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-4 pb-[env(safe-area-inset-bottom,0px)]">
           <span aria-live="polite" className="text-xs font-medium text-[var(--ink-muted)]">
-            {copyStatus === 'copied'
+            {actionStatus === 'copied'
               ? 'Copied clinical summary to clipboard.'
-              : copyStatus === 'failed'
+              : actionStatus === 'copy-failed'
                 ? 'Clipboard blocked. Use Download TXT instead.'
-                : ''}
+                : actionStatus === 'print-failed'
+                  ? 'Printing is blocked in this preview. Use Download TXT instead.'
+                  : actionStatus === 'download-failed'
+                    ? 'Download blocked in this preview. Use Copy Summary instead.'
+                    : ''}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 if (!safePrint()) {
-                  setCopyStatus('failed');
+                  showTransientStatus('print-failed');
                 }
               }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
@@ -953,13 +997,16 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() =>
-                downloadFile(
+              onClick={() => {
+                const ok = downloadFile(
                   `wellbe-therapist-summary-${toLocalDateKey(new Date())}.txt`,
                   summaryText,
                   'text/plain;charset=utf-8'
-                )
-              }
+                );
+                if (!ok) {
+                  showTransientStatus('download-failed');
+                }
+              }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
             >
               <Download className="h-3.5 w-3.5" />
@@ -974,17 +1021,18 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                 color: 'var(--accent-primary-ink)',
               }}
             >
-              {copyStatus === 'copied' ? (
+              {actionStatus === 'copied' ? (
                 <Check className="h-3.5 w-3.5" />
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
-              <span>{copyStatus === 'copied' ? 'Copied' : 'Copy Summary'}</span>
+              <span>{actionStatus === 'copied' ? 'Copied' : 'Copy Summary'}</span>
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -999,6 +1047,9 @@ interface CommandPaletteProps {
   onLaunchPanicAnchor: () => void;
   onOpenTherapistSummary: () => void;
   onOpenSettingsTab: (tab: SettingsTabId) => void;
+  onSyncWatch?: () => void;
+  onSimulateWatchCheckIn?: (emotionId: string, note: string) => void;
+  onSimulateStressSpike?: () => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -1009,6 +1060,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onLaunchPanicAnchor,
   onOpenTherapistSummary,
   onOpenSettingsTab,
+  onSyncWatch,
+  onSimulateWatchCheckIn,
+  onSimulateStressSpike,
 }) => {
   const paletteRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -1052,6 +1106,43 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: <FileText className="h-4 w-4 text-[var(--ink-secondary)]" />,
         run: () => onOpenTherapistSummary(),
       },
+      ...(onSyncWatch
+        ? [
+            {
+              id: 'watch-sync',
+              group: 'Analytics & Watch',
+              label: 'Sync Wearable Biometrics',
+              detail: 'Refresh live wrist HRV, steps & recovery streams',
+              icon: <Watch className="h-4 w-4 text-[var(--bio-mint)]" />,
+              run: () => onSyncWatch(),
+            },
+          ]
+        : []),
+      ...(onSimulateWatchCheckIn
+        ? [
+            {
+              id: 'watch-checkin',
+              group: 'Analytics & Watch',
+              label: 'Simulate Watch Check-In',
+              detail: 'Log wrist Calm check-in & prepare Phone Handoff',
+              icon: <Watch className="h-4 w-4 text-[var(--accent-primary)]" />,
+              run: () =>
+                onSimulateWatchCheckIn('calm', 'Watch wrist check-in synced on the go.'),
+            },
+          ]
+        : []),
+      ...(onSimulateStressSpike
+        ? [
+            {
+              id: 'watch-stress',
+              group: 'Analytics & Watch',
+              label: 'Simulate Watch Stress Spike',
+              detail: 'Update HR, HRV recovery & Burnout Gauge live',
+              icon: <ShieldAlert className="h-4 w-4 text-[var(--q-red-fg)]" />,
+              run: () => onSimulateStressSpike(),
+            },
+          ]
+        : []),
       {
         id: 'settings-wearables',
         group: 'Settings',
@@ -1110,20 +1201,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       })),
     ];
 
-    if (!q) return items.slice(0, 12);
-    return items
-      .filter(
-        (item) =>
-          item.label.toLowerCase().includes(q) ||
-          item.detail.toLowerCase().includes(q) ||
-          item.group.toLowerCase().includes(q)
-      )
-      .slice(0, 12);
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.detail.toLowerCase().includes(q) ||
+        item.group.toLowerCase().includes(q)
+    );
   }, [
     q,
     onLaunchPanicAnchor,
     onLaunchProtocol,
     onOpenTherapistSummary,
+    onSyncWatch,
+    onSimulateWatchCheckIn,
+    onSimulateStressSpike,
     onOpenSettingsTab,
     onNavigateTab,
     onQuickLogEmotion,
@@ -1134,8 +1226,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     ? `command-option-${actions[safeActiveIdx].id}`
     : undefined;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const navModeRef = useRef<'keyboard' | 'pointer'>('keyboard');
 
   useEffect(() => {
+    if (navModeRef.current !== 'keyboard') return;
     const el = optionRefs.current[safeActiveIdx];
     el?.scrollIntoView({ block: 'nearest' });
   }, [safeActiveIdx, actions.length]);
@@ -1144,21 +1238,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     if (actions.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      navModeRef.current = 'keyboard';
       setActiveIndex((i) => (i + 1) % actions.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      navModeRef.current = 'keyboard';
       setActiveIndex((i) => (i - 1 + actions.length) % actions.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      navModeRef.current = 'keyboard';
+      setActiveIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      navModeRef.current = 'keyboard';
+      setActiveIndex(actions.length - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const target = actions[safeActiveIdx];
       if (target) {
-        target.run();
         onClose();
+        target.run();
       }
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       style={{ zIndex: 'var(--z-command)', backgroundColor: 'var(--scrim-bg)' }}
       className="fixed inset-0 flex items-start justify-center p-3 pt-[max(calc(env(safe-area-inset-top,0px)+1rem),10dvh)] sm:p-4 sm:pt-[max(calc(env(safe-area-inset-top,0px)+1.5rem),10dvh)]"
@@ -1170,7 +1276,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         aria-modal="true"
         aria-label="WELLBE+ Command Bar"
         tabIndex={-1}
-        className="liquid-glass-strong flex max-h-[78dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl"
+        className="liquid-glass-strong flex max-h-[78dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-2.5 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--focus-ring)]">
@@ -1189,6 +1295,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             aria-activedescendant={activeOptionId}
             value={query}
             onChange={(e) => {
+              navModeRef.current = 'keyboard';
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
@@ -1231,10 +1338,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   role="option"
                   tabIndex={-1}
                   aria-selected={highlighted}
-                  onMouseEnter={() => setActiveIndex(idx)}
+                  onMouseEnter={() => {
+                    navModeRef.current = 'pointer';
+                    setActiveIndex(idx);
+                  }}
                   onClick={() => {
-                    item.run();
                     onClose();
+                    item.run();
                   }}
                   className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors"
                   style={{
@@ -1261,6 +1371,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

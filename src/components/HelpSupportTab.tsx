@@ -258,7 +258,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
       >
         <div className="space-y-3">
           {/* Direct Human Support Cards */}
-          <div className="space-y-2">
+          <div className="select-text space-y-2">
             <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div className="flex items-start gap-2.5">
                 <Heart
@@ -357,7 +357,7 @@ export const HelpSupportTab: React.FC<HelpSupportTabProps> = ({
           >
             <Bug className="h-4 w-4" />
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 select-text">
             <h3
               id="support-feedback-heading"
               className="text-sm font-semibold text-[var(--ink-primary)]"

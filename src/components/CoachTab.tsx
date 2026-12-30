@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   AlertCircle,
   MessageSquare,
@@ -21,7 +21,16 @@ import {
 } from '../types/wellbe';
 import { RESET_PROTOCOLS } from '../data/wellbeData';
 import { TrendsAnalytics, computeAnalytics } from '../utils/analytics';
+import {
+  WearableDeviceId,
+  WearableSensors,
+  getWearableDeviceInfo,
+} from '../utils/wearablesStorage';
 import { useDragToScroll } from '../hooks/useDragToScroll';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import { speakCalmFemaleVoice, stopCalmVoice } from '../utils/voiceover';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
 import {
@@ -32,10 +41,13 @@ import { ExpressiveButton } from './ExpressiveControls';
 
 interface CoachTabProps {
   isActive?: boolean;
+  todayDateKey?: string;
   messages: CoachMessage[];
   biometrics: DailyBiometrics[];
   entries: MoodEntry[];
   settings: AppSettings;
+  wearableSensors?: WearableSensors;
+  pairedDeviceId?: WearableDeviceId | null;
   onAddMessage: (msg: CoachMessage) => void;
   onClearChat: () => void;
   onLaunchProtocol: (protocol: ResetProtocol) => void;
@@ -160,6 +172,9 @@ interface CoachTelemetrySidebarProps {
   analytics: TrendsAnalytics;
   plainLanguage: boolean;
   mobileVisible: boolean;
+  deviceName: string;
+  isPaired: boolean;
+  wearableSensors: WearableSensors;
   onLaunchProtocol: (protocol: ResetProtocol) => void;
   onOpenTherapistSummary: () => void;
 }
@@ -169,11 +184,30 @@ const CoachTelemetrySidebar: React.FC<CoachTelemetrySidebarProps> = React.memo(
     analytics,
     plainLanguage,
     mobileVisible,
+    deviceName,
+    isPaired,
+    wearableSensors,
     onLaunchProtocol,
     onOpenTherapistSummary,
   }) => {
     const sidebarScrollRef = useRef<HTMLElement>(null);
     useDragToScroll(sidebarScrollRef, { axis: 'y' });
+
+    const sleepValue = !isPaired
+      ? 'Unpaired'
+      : !wearableSensors.sleep
+        ? 'Paused'
+        : analytics.hasBiometricData
+          ? `${analytics.avgSleepHours.toFixed(1)}h · Q${analytics.avgSleepQuality}`
+          : 'No data';
+
+    const hrValue = !isPaired
+      ? 'Unpaired'
+      : !wearableSensors.heartRateHrv
+        ? 'Paused'
+        : analytics.hasBiometricData
+          ? `${analytics.avgHrvMs} ms · ${analytics.avgRestingHr} bpm`
+          : 'No data';
 
     return (
       <aside
@@ -189,8 +223,12 @@ const CoachTelemetrySidebar: React.FC<CoachTelemetrySidebarProps> = React.memo(
               <Watch className="h-3.5 w-3.5 shrink-0" />
               <span>
                 {plainLanguage
-                  ? 'Your Recent Watch & Mood Summary'
-                  : 'Factual Telemetry Context'}
+                  ? isPaired
+                    ? `Your Recent ${deviceName} & Mood Summary`
+                    : 'Your Recent Mood Summary'
+                  : isPaired
+                    ? `Factual Telemetry · ${deviceName}`
+                    : 'Factual Telemetry · No Wearable Paired'}
               </span>
             </div>
             <h2 className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -219,9 +257,11 @@ const CoachTelemetrySidebar: React.FC<CoachTelemetrySidebarProps> = React.memo(
               </dd>
             </div>
             <div className="flex justify-between gap-2 py-2">
-              <dt className="text-[var(--ink-muted)]">Avg Sleep (Watch)</dt>
+              <dt className="text-[var(--ink-muted)]">
+                Avg Sleep ({isPaired ? deviceName : 'Wearable'})
+              </dt>
               <dd className="text-right font-mono-tabular font-semibold text-[var(--ink-primary)]">
-                {analytics.avgSleepHours.toFixed(1)}h · Q{analytics.avgSleepQuality}
+                {sleepValue}
               </dd>
             </div>
             <div className="flex justify-between gap-2 py-2">
@@ -231,7 +271,7 @@ const CoachTelemetrySidebar: React.FC<CoachTelemetrySidebarProps> = React.memo(
                   : 'Est. HRV / Resting HR'}
               </dt>
               <dd className="shrink-0 text-right font-mono-tabular font-semibold text-[var(--ink-primary)]">
-                {analytics.avgHrvMs} ms · {analytics.avgRestingHr} bpm
+                {hrValue}
               </dd>
             </div>
             <div className="flex justify-between gap-2 py-2">
@@ -347,38 +387,78 @@ CoachComposerForm.displayName = 'CoachComposerForm';
 export const CoachTab: React.FC<CoachTabProps> = React.memo(
   ({
     isActive = true,
+    todayDateKey,
     messages,
     biometrics,
     entries,
     settings,
+    wearableSensors,
+    pairedDeviceId,
     onAddMessage,
     onClearChat,
     onLaunchProtocol,
     onOpenTherapistSummary,
   }) => {
+    const activeDeviceName = useMemo(
+      () =>
+        pairedDeviceId === null
+          ? 'No wearable paired'
+          : (getWearableDeviceInfo(pairedDeviceId)?.name ?? 'Pixel Watch'),
+      [pairedDeviceId]
+    );
+    const activeSensors: WearableSensors = wearableSensors ?? {
+      heartRateHrv: true,
+      sleep: true,
+      steps: true,
+    };
+
     const lastAnalyticsRef = useRef<TrendsAnalytics | null>(null);
     const analytics = useMemo(() => {
       if (!isActive && lastAnalyticsRef.current) {
         return lastAnalyticsRef.current;
       }
-      const next = computeAnalytics(entries, biometrics, 7);
+      const next = computeAnalytics(entries, biometrics, 7, todayDateKey);
       lastAnalyticsRef.current = next;
       return next;
-    }, [isActive, entries, biometrics]);
+    }, [isActive, entries, biometrics, todayDateKey]);
 
-    const osReduced = useReducedMotion();
-    const effectiveReduceMotion = Boolean(osReduced || settings.reduceMotion);
+    const coachA11y = useAccessibility();
+    const appEffectiveReduceMotion = useEffectiveReduceMotion();
+    const effectiveReduceMotion = coachA11y.hasReduceMotionOverride
+      ? appEffectiveReduceMotion
+      : Boolean(appEffectiveReduceMotion || settings.reduceMotion);
     const [promptSetIdx, setPromptSetIdx] = useState(0);
     const [isSending, setIsSending] = useState(false);
     const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+    const [ttsNotice, setTtsNotice] = useState<string | null>(null);
     const speakingMsgIdRef = useRef<string | null>(null);
     speakingMsgIdRef.current = speakingMsgId;
+    const sendingRef = useRef(false);
+    const msgSeqRef = useRef(0);
     const [mobileView, setMobileView] = useState<'chat' | 'context'>('chat');
     const scrollRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
     const requestGenRef = useRef(0);
-    const latestSendStateRef = useRef({ messages, analytics, entries, isSending, onAddMessage });
-    latestSendStateRef.current = { messages, analytics, entries, isSending, onAddMessage };
+    const latestSendStateRef = useRef({
+      messages,
+      analytics,
+      entries,
+      isSending,
+      activeDeviceName,
+      activeSensors,
+      pairedDeviceId,
+      onAddMessage,
+    });
+    latestSendStateRef.current = {
+      messages,
+      analytics,
+      entries,
+      isSending,
+      activeDeviceName,
+      activeSensors,
+      pairedDeviceId,
+      onAddMessage,
+    };
     useDragToScroll(scrollRef, { axis: 'y' });
 
     useEffect(() => {
@@ -388,16 +468,22 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       }
     }, [isActive]);
 
-    // Track mobile virtual keyboard height via visualViewport so the Coach composer stays visible
+    // Track mobile virtual keyboard height via visualViewport (ignoring pinch-zoom) so Coach composer stays visible
     useEffect(() => {
       if (!isActive || typeof window === 'undefined' || !window.visualViewport) return;
       const vv = window.visualViewport;
       const root = document.documentElement;
       const syncHeight = () => {
-        if (vv.height > 0 && vv.height < window.innerHeight - 60) {
+        const isZoomed = typeof vv.scale === 'number' && vv.scale > 1.05;
+        if (!isZoomed && vv.height > 0 && vv.height < window.innerHeight - 60) {
           root.style.setProperty('--wb-vvh', `${Math.round(vv.height)}px`);
+          root.setAttribute('data-keyboard-open', 'true');
+          if (scrollRef.current) {
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+          }
         } else {
           root.style.removeProperty('--wb-vvh');
+          root.removeAttribute('data-keyboard-open');
         }
       };
       syncHeight();
@@ -405,6 +491,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       return () => {
         vv.removeEventListener('resize', syncHeight);
         root.style.removeProperty('--wb-vvh');
+        root.removeAttribute('data-keyboard-open');
       };
     }, [isActive]);
 
@@ -414,6 +501,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
         abortControllerRef.current?.abort();
         abortControllerRef.current = null;
         stopCalmVoice();
+        sendingRef.current = false;
       };
     }, []);
 
@@ -427,15 +515,26 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       if (speakingMsgIdRef.current === msg.id) {
         stopCalmVoice();
         setSpeakingMsgId(null);
+        setTtsNotice(null);
         return;
       }
       setSpeakingMsgId(msg.id);
+      if (msg.content.trim().length > 1200) {
+        setTtsNotice('Voice playback covers the first 1,200 characters of longer replies.');
+      } else {
+        setTtsNotice(null);
+      }
       void speakCalmFemaleVoice(msg.content, {
         onEnd: () => {
           setSpeakingMsgId((curr) => (curr === msg.id ? null : curr));
         },
-        onError: () => {
+        onError: (reason) => {
           setSpeakingMsgId((curr) => (curr === msg.id ? null : curr));
+          setTtsNotice(
+            reason && reason.trim().length > 0
+              ? `Voice playback unavailable: ${reason}`
+              : 'Voice playback is unavailable right now.'
+          );
         },
       });
     }, []);
@@ -445,7 +544,9 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
       stopCalmVoice();
+      sendingRef.current = false;
       setSpeakingMsgId(null);
+      setTtsNotice(null);
       setIsSending(false);
       onClearChat();
     };
@@ -453,7 +554,8 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
     const sendPrompt = useCallback(async (text: string) => {
       const trimmed = text.trim();
       const snap = latestSendStateRef.current;
-      if (!trimmed || snap.isSending) return;
+      if (!trimmed || sendingRef.current) return;
+      sendingRef.current = true;
 
       setMobileView('chat');
       requestGenRef.current += 1;
@@ -463,7 +565,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       abortControllerRef.current = controller;
 
       const userMsg: CoachMessage = {
-        id: `user-${Date.now()}`,
+        id: `user-${Date.now()}-${++msgSeqRef.current}`,
         role: 'user',
         content: trimmed,
         timestamp: new Date().toISOString(),
@@ -475,19 +577,33 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.content }));
 
-      const { analytics: curAnalytics, entries: curEntries } = snap;
+      const {
+        analytics: curAnalytics,
+        entries: curEntries,
+        activeDeviceName: curDevice,
+        activeSensors: curSensors,
+        pairedDeviceId: curDeviceId,
+      } = snap;
+      const pausedSensorNames = [
+        !curSensors.heartRateHrv ? 'Heart Rate & HRV' : null,
+        !curSensors.sleep ? 'Sleep' : null,
+        !curSensors.steps ? 'Steps' : null,
+      ].filter((x): x is string => x !== null);
+
       const contextSummary = {
         rangeLabel: curAnalytics.rangeLabel,
         totalLogged: curAnalytics.totalLoggedAllTime,
-        avgScore: curAnalytics.avgScore ?? 3.0,
+        avgScore: curAnalytics.avgScore,
         avgState: curAnalytics.avgStateLabel,
         streakDays: curAnalytics.activeStreak,
         burnoutScore: curAnalytics.burnoutScore,
         burnoutZone: curAnalytics.burnoutZone,
-        avgSleepHours: curAnalytics.avgSleepHours,
-        avgSleepQuality: curAnalytics.avgSleepQuality,
-        avgHrv: curAnalytics.avgHrvMs,
-        avgRestingHr: curAnalytics.avgRestingHr,
+        avgSleepHours: curSensors.sleep && curAnalytics.hasBiometricData ? curAnalytics.avgSleepHours : null,
+        avgSleepQuality: curSensors.sleep && curAnalytics.hasBiometricData ? curAnalytics.avgSleepQuality : null,
+        avgHrv: curSensors.heartRateHrv && curAnalytics.hasBiometricData ? curAnalytics.avgHrvMs : null,
+        avgRestingHr: curSensors.heartRateHrv && curAnalytics.hasBiometricData ? curAnalytics.avgRestingHr : null,
+        wearableDevice: curDeviceId === null ? null : curDevice,
+        pausedSensors: pausedSensorNames,
         topDriver:
           curAnalytics.topUpliftingDriver && curAnalytics.topUpliftingDriver.avgScore !== null
             ? `${curAnalytics.topUpliftingDriver.tag} (${curAnalytics.topUpliftingDriver.avgScore.toFixed(1)}/5.0 across ${curAnalytics.topUpliftingDriver.count} logs)`
@@ -498,7 +614,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
           score: e.score,
           tags: e.tags,
           note: e.note,
-          source: e.source === 'watch' ? 'Pixel Watch' : 'App',
+          source: e.source === 'watch' ? curDevice : 'App',
         })),
       };
 
@@ -524,7 +640,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
         }
 
         latestSendStateRef.current.onAddMessage({
-          id: `assistant-${Date.now()}`,
+          id: `assistant-${Date.now()}-${++msgSeqRef.current}`,
           role: 'assistant',
           content: data.reply,
           timestamp: new Date().toISOString(),
@@ -542,7 +658,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
             ? err.message
             : 'Unable to connect to WELLBE+ Coach right now.';
         latestSendStateRef.current.onAddMessage({
-          id: `error-${Date.now()}`,
+          id: `error-${Date.now()}-${++msgSeqRef.current}`,
           role: 'assistant',
           content: errorMessage,
           timestamp: new Date().toISOString(),
@@ -551,6 +667,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
       } finally {
         if (requestGenRef.current === myGen) {
           abortControllerRef.current = null;
+          sendingRef.current = false;
           setIsSending(false);
         }
       }
@@ -655,8 +772,9 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                         What&apos;s on your mind?
                       </h2>
                       <p className="wb-prose mx-auto mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
-                        Reflections are grounded directly in your local mood entries and Pixel
-                        Watch sleep, HRV, and resting heart rate telemetry.
+                        Reflections are grounded directly in your local mood entries and{' '}
+                        {pairedDeviceId === null ? 'wearable' : activeDeviceName} sleep, HRV, and
+                        resting heart rate telemetry.
                       </p>
                     </div>
 
@@ -666,8 +784,9 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                         <button
                           key={prompt}
                           type="button"
+                          disabled={isSending}
                           onClick={() => void sendPrompt(prompt)}
-                          className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] sm:text-sm"
+                          className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                         >
                           <span>{prompt}</span>
                           <Send className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
@@ -678,6 +797,7 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
                         <ExpressiveButton
                           variant="text"
                           size="sm"
+                          disabled={isSending}
                           onClick={() =>
                             setPromptSetIdx((i) => (i + 1) % PROMPT_SETS.length)
                           }
@@ -746,6 +866,23 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
               </AnimatePresence>
             </div>
 
+            {ttsNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-secondary)]"
+              >
+                <span>{ttsNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setTtsNotice(null)}
+                  className="shrink-0 font-semibold text-[var(--ink-primary)] underline-offset-2 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             {/* Pinned Message Composer (isolated state so keystrokes never re-render chat history) */}
             <CoachComposerForm
               isSending={isSending}
@@ -759,6 +896,9 @@ export const CoachTab: React.FC<CoachTabProps> = React.memo(
             analytics={analytics}
             plainLanguage={settings.plainLanguage}
             mobileVisible={mobileView === 'context'}
+            deviceName={activeDeviceName}
+            isPaired={pairedDeviceId !== null}
+            wearableSensors={activeSensors}
             onLaunchProtocol={onLaunchProtocol}
             onOpenTherapistSummary={onOpenTherapistSummary}
           />

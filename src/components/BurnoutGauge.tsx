@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { Sparkles, Wind } from 'lucide-react';
 import { TrendsAnalytics } from '../utils/analytics';
-import { useAccessibility } from '../context/AccessibilityContext';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import { getM3Spring, m3Shapes } from '../design/m3ExpressiveTokens';
 import { ExpressiveButton } from './ExpressiveControls';
 
@@ -34,9 +37,9 @@ function describeArc(cx: number, cy: number, r: number, startAngle: number, endA
 const GAUGE_CX = 140;
 const GAUGE_CY = 128;
 const GAUGE_RADIUS = 86;
-const ARC_BALANCED = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, 2, 60);
-const ARC_STRAINED = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, 66, 116);
-const ARC_RISK = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, 122, 178);
+const ARC_BALANCED = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, 2, 59);
+const ARC_STRAINED = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, 67, 113);
+const ARC_RISK = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, 121, 178);
 
 const PREVIEW_OPTIONS: Array<{ id: PreviewMode; label: string }> = [
   { id: 'live', label: 'Live' },
@@ -54,8 +57,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
     onLaunchBreathingReset,
   }) => {
     const a11y = useAccessibility();
-    const osReduced = useReducedMotion();
-    const reduceMotion = Boolean(osReduced || a11y.reduceMotion);
+    const reduceMotion = useEffectiveReduceMotion();
     const isPlain = plainLanguage || a11y.plainLanguage;
     const [preview, setPreview] = useState<PreviewMode>('live');
 
@@ -76,16 +78,21 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
     const safeRestingHr = Number.isFinite(analytics.avgRestingHr) ? analytics.avgRestingHr : 0;
     const safeLowEnergyDays = Number.isFinite(analytics.lowEnergyDays) ? analytics.lowEnergyDays : 0;
 
+    const hasBio = analytics.hasBiometricData;
     const biometricSummary =
       preview === 'live'
         ? {
-            sleep: `${safeSleepHours.toFixed(1)}h`,
-            rhr: heartRatePaused
-              ? `${safeRestingHr} bpm (Saved)`
-              : `${safeRestingHr} bpm`,
-            rhrShort: `${safeRestingHr} bpm`,
+            sleep: hasBio ? `${safeSleepHours.toFixed(1)}h` : '—',
+            rhr: !hasBio
+              ? '—'
+              : heartRatePaused
+                ? `${safeRestingHr} bpm (Saved)`
+                : `${safeRestingHr} bpm`,
+            rhrShort: hasBio ? `${safeRestingHr} bpm` : '—',
             lowEnergy: `${safeLowEnergyDays}d`,
-            ariaSuffix: `Average sleep ${safeSleepHours.toFixed(1)} hours, resting heart rate ${safeRestingHr} beats per minute, ${safeLowEnergyDays} low-energy days.`,
+            ariaSuffix: hasBio
+              ? `Average sleep ${safeSleepHours.toFixed(1)} hours, resting heart rate ${safeRestingHr} beats per minute, ${safeLowEnergyDays} low-energy days.`
+              : `No biometric telemetry synced yet, ${safeLowEnergyDays} low-energy days.`,
           }
         : preview === 'balanced'
           ? {
@@ -155,7 +162,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
             };
 
     const needleAngle = (Math.max(0, Math.min(100, displayScore)) / 100) * 180;
-    const needleTip = polarToCartesian(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS - 14, needleAngle);
+    const needleLen = GAUGE_RADIUS - 14;
 
     return (
       <section
@@ -181,9 +188,9 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               </h2>
             </div>
 
-            {/* Interactive M3 Expressive Segmented Selector (Pill <-> Squircle morph, 320px safe) */}
+            {/* Interactive M3 Expressive Segmented Selector (2x2 on <=379px, 4-up pill >=380px) */}
             <div
-              className="grid w-full grid-cols-4 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1 sm:flex sm:w-auto sm:flex-wrap"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1 min-[380px]:grid-cols-4 min-[380px]:rounded-full sm:flex sm:w-auto sm:flex-wrap"
               role="group"
               aria-label="Preview resilience zones"
             >
@@ -205,7 +212,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                       borderRadius: active ? '12px' : m3Shapes.pill,
                     }}
                     transition={fastSpring}
-                    className="wb-m3-label-strong min-h-[44px] min-w-0 select-none truncate px-2 text-xs transition-colors sm:px-3"
+                    className="wb-m3-label-strong min-h-[44px] min-w-0 select-none px-2 text-xs transition-colors sm:px-3"
                     style={{
                       backgroundColor: active ? 'var(--accent-primary)' : 'transparent',
                       color: active ? 'var(--accent-primary-ink)' : 'var(--ink-muted)',
@@ -276,16 +283,32 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
                 opacity={displayZone === 'Burnout Risk' ? 1 : 0.32}
               />
 
-              <m.line
-                x1={GAUGE_CX}
-                y1={GAUGE_CY}
-                initial={false}
-                animate={{ x2: needleTip.x, y2: needleTip.y }}
-                transition={spatialSpring}
-                stroke="var(--ink-primary)"
-                strokeWidth="2.75"
-                strokeLinecap="round"
-              />
+              <g transform={`translate(${GAUGE_CX}, ${GAUGE_CY})`}>
+                <m.g
+                  initial={false}
+                  animate={{ rotate: needleAngle }}
+                  transition={spatialSpring}
+                >
+                  {/* Symmetric bounding circle keeps CSS/Motion fill-box center locked on pivot (0, 0) */}
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={needleLen}
+                    fill="transparent"
+                    stroke="none"
+                    pointerEvents="none"
+                  />
+                  <line
+                    x1={0}
+                    y1={0}
+                    x2={-needleLen}
+                    y2={0}
+                    stroke="var(--ink-primary)"
+                    strokeWidth="2.75"
+                    strokeLinecap="round"
+                  />
+                </m.g>
+              </g>
               <circle cx={GAUGE_CX} cy={GAUGE_CY} r="5.5" fill="var(--ink-primary)" />
 
               <text
@@ -368,7 +391,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
           {/* Biometric Summary Strip (Live telemetry in Live mode; zone benchmarks in Preview mode) */}
           <dl className="mt-4 grid grid-cols-3 divide-x divide-[var(--border-hairline)] rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] py-3 text-center">
             <div className="min-w-0 px-1.5 sm:px-2">
-              <dt className="wb-m3-eyebrow truncate text-[var(--ink-muted)]">
+              <dt className="wb-m3-eyebrow leading-tight text-[var(--ink-muted)]">
                 {preview === 'live' ? 'Avg Sleep' : 'Target Sleep'}
               </dt>
               <m.dd
@@ -382,9 +405,13 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               </m.dd>
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
-              <dt className="wb-m3-eyebrow truncate text-[var(--ink-muted)]">
-                {isPlain ? 'Heart Rate' : 'Resting HR'}
-                {preview === 'live' && heartRatePaused ? ' · Saved' : ''}
+              <dt className="wb-m3-eyebrow leading-tight text-[var(--ink-muted)]">
+                <span>{isPlain ? 'Heart Rate' : 'Resting HR'}</span>
+                {preview === 'live' && heartRatePaused && (
+                  <span className="mt-0.5 block text-[9.5px] font-medium tracking-normal normal-case opacity-80">
+                    Saved
+                  </span>
+                )}
               </dt>
               <m.dd
                 key={`rhr-${preview}-${biometricSummary.rhrShort}`}
@@ -397,7 +424,7 @@ export const BurnoutGauge: React.FC<BurnoutGaugeProps> = React.memo(
               </m.dd>
             </div>
             <div className="min-w-0 px-1.5 sm:px-2">
-              <dt className="wb-m3-eyebrow truncate text-[var(--ink-muted)]">
+              <dt className="wb-m3-eyebrow leading-tight text-[var(--ink-muted)]">
                 Low-energy
               </dt>
               <m.dd

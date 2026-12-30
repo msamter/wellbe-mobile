@@ -226,7 +226,7 @@ const ToastHost = React.memo(
         return;
       }
       const mainEl = document.getElementById('main-content');
-      if (mainEl) {
+      if (mainEl && !mainEl.inert && !mainEl.hasAttribute('inert')) {
         if (!mainEl.hasAttribute('tabindex')) {
           mainEl.setAttribute('tabindex', '-1');
         }
@@ -589,6 +589,47 @@ export default function App() {
   const [wearables, setWearables] = useState<WearableSettingsState>(() =>
     readWearablesState()
   );
+  const [todayDateKey, setTodayDateKey] = useState<string>(() => toLocalDateKey(new Date()));
+
+  useEffect(() => {
+    let timerId: number | null = null;
+    const syncDateKey = () => {
+      const nextKey = toLocalDateKey(new Date());
+      setTodayDateKey((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    const scheduleMidnightTick = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        1,
+        0
+      );
+      const delayMs = Math.max(1000, Math.min(21_600_000, nextMidnight.getTime() - now.getTime()));
+      timerId = window.setTimeout(() => {
+        syncDateKey();
+        scheduleMidnightTick();
+      }, delayMs);
+    };
+    const handleResume = () => {
+      syncDateKey();
+      scheduleMidnightTick();
+    };
+    scheduleMidnightTick();
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+    };
+  }, []);
 
   // Overlays & Modals
   const [quickSheetOpen, setQuickSheetOpen] = useState(false);
@@ -655,7 +696,6 @@ export default function App() {
 
   // Isolated Toast controller (zero App re-renders on toast show/dismiss)
   const toastHostRef = useRef<ToastHostHandle | null>(null);
-  const coachFocusTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback(
     (
@@ -669,16 +709,11 @@ export default function App() {
     []
   );
 
-  useEffect(() => {
-    return () => {
-      if (coachFocusTimerRef.current) window.clearTimeout(coachFocusTimerRef.current);
-    };
-  }, []);
-
   // Unified idle-scheduled localStorage persistence queue:
   // Keeps every tap, toggle, sync, and coach send <16ms while flushing synchronously on pagehide/beforeunload.
-  const pendingWritesRef = useRef<Map<string, () => void>>(new Map());
+  const pendingWritesRef = useRef<Map<string, () => boolean | void>>(new Map());
   const storageWriteHandleRef = useRef<number | null>(null);
+  const storageQuotaWarnedRef = useRef(false);
   const isInitialPersistRef = useRef({
     entries: true,
     biometrics: true,
@@ -702,13 +737,27 @@ export default function App() {
     if (pendingWritesRef.current.size === 0) return;
     const writers = Array.from(pendingWritesRef.current.values());
     pendingWritesRef.current.clear();
+    let hadFailure = false;
     for (let i = 0; i < writers.length; i += 1) {
-      writers[i]();
+      if (writers[i]() === false) {
+        hadFailure = true;
+      }
     }
-  }, []);
+    if (hadFailure) {
+      if (!storageQuotaWarnedRef.current) {
+        storageQuotaWarnedRef.current = true;
+        showToast(
+          'Local storage is full',
+          'Changes stay active this session, but could not be saved to device storage.'
+        );
+      }
+    } else {
+      storageQuotaWarnedRef.current = false;
+    }
+  }, [showToast]);
 
   const scheduleStorageWrite = useCallback(
-    (key: string, writer: () => void) => {
+    (key: string, writer: () => boolean | void) => {
       pendingWritesRef.current.set(key, writer);
       if (storageWriteHandleRef.current !== null) return;
       if (typeof window.requestIdleCallback === 'function') {
@@ -854,10 +903,14 @@ export default function App() {
     [settings, a11y.calmMode, a11y.reduceMotion, a11y.reduceTransparency, a11y.highContrast, a11y.readingComfort, a11y.focusMode, a11y.patternAssist, a11y.plainLanguage]
   );
 
-  // Global Cmd/Ctrl + K shortcut
+  // Global Cmd/Ctrl + K shortcut (suppressed during Voice Panic Anchor crisis mode)
+  const panicAnchorOpenRef = useRef(panicAnchorOpen);
+  panicAnchorOpenRef.current = panicAnchorOpen;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (panicAnchorOpenRef.current) return;
         e.preventDefault();
         setCommandOpen((open) => !open);
       }
@@ -903,14 +956,13 @@ export default function App() {
   // are computed lazily inside the split TrendsTab, CoachTab, and TherapistSummaryModal chunks.
   const deferredEntries = useDeferredValue(entries);
   const activeStreak = useMemo(
-    () => computeActiveStreak(deferredEntries),
-    [deferredEntries]
+    () => computeActiveStreak(deferredEntries, todayDateKey),
+    [deferredEntries, todayDateKey]
   );
 
   const todayBio = useMemo(() => {
-    const key = toLocalDateKey(new Date());
-    return biometrics.find((b) => b.dateKey === key) ?? biometrics[biometrics.length - 1];
-  }, [biometrics]);
+    return biometrics.find((b) => b.dateKey === todayDateKey) ?? biometrics[biometrics.length - 1];
+  }, [biometrics, todayDateKey]);
   const latestEntry = entries[0] ?? null;
 
   // Derive live Predictive Nudge window averages in a single pass over local entries
@@ -977,6 +1029,12 @@ export default function App() {
 
   const handleSelectTab = useCallback((nextTab: AppTab) => {
     setQuickSheetOpen(false);
+    setSettingsTab(null);
+    setNudgesModalOpen(false);
+    setTherapistModalOpen(false);
+    setRoutineBuilderTarget(null);
+    setActivePlayer(null);
+    setPanicAnchorOpen(false);
     setHandoffNoteOpen(false);
     cancelActiveDragScroll();
     toastHostRef.current?.dismiss(true);
@@ -1028,7 +1086,7 @@ export default function App() {
   const selectedEmotionIdsRef = useRef<string[]>(selectedEmotionIds);
   selectedEmotionIdsRef.current = selectedEmotionIds;
 
-  const SAME_EVENT_GUARD_MS = 35;
+  const SAME_EVENT_GUARD_MS = 250;
 
   const lastQuickLogRef = useRef<{
     entryId: string;
@@ -1121,8 +1179,12 @@ export default function App() {
       const currentSelected = selectedEmotionIdsRef.current;
       const head = latestEntryRef.current;
 
-      // Tapping the already-highlighted single emotion clears the active highlight without duplicate logging
+      // Tapping the already-highlighted single emotion clears the active highlight without duplicate logging,
+      // while fast (<400ms) double-taps keep the entry highlighted and AttachToEntryCard open
       if (currentSelected.includes(emotion.id)) {
+        if (lastSameTap > 0 && nowMs - lastSameTap < 400) {
+          return { entry: head, ignoredDuplicate: true };
+        }
         setSelectedSync([]);
         lastQuickLogRef.current = null;
         return { entry: head, committedAndReverted: true };
@@ -1188,6 +1250,14 @@ export default function App() {
 
   const handleCommandQuickLog = useCallback(
     (emotion: EmotionDef) => {
+      setQuickSheetOpen(false);
+      setSettingsTab(null);
+      setNudgesModalOpen(false);
+      setTherapistModalOpen(false);
+      setRoutineBuilderTarget(null);
+      setActivePlayer(null);
+      setPanicAnchorOpen(false);
+      setHandoffNoteOpen(false);
       handleFullLog(emotion, [], '');
     },
     [handleFullLog]
@@ -1206,11 +1276,22 @@ export default function App() {
 
   // Watch Sync & Simulator Actions — Synchronizes BOTH day-level AND active window biometrics
   const handleSyncWatch = useCallback(() => {
+    const activeDevice = getWearableDeviceInfo(wearables.pairedDeviceId);
+    if (!activeDevice) {
+      showToast('No wearable paired', 'Pair a device in Settings → Devices to sync biometrics.');
+      return;
+    }
+    if (!settings.watchConnected) {
+      showToast(
+        `${activeDevice.name} sync paused`,
+        'Resume live sensor sync in Settings → Devices first.'
+      );
+      return;
+    }
     const now = new Date();
     const currentKey = toLocalDateKey(now);
     const currentWin = getDayWindowFromHour(now.getHours());
-    const activeDeviceName =
-      getWearableDeviceInfo(wearables.pairedDeviceId)?.name ?? 'Pixel Watch';
+    const activeDeviceName = activeDevice.name;
     setSettings((prev) => ({ ...prev, watchLastSync: now.toISOString() }));
     setBiometrics((prev) => {
       const targetKey = prev.some((b) => b.dateKey === currentKey)
@@ -1249,10 +1330,24 @@ export default function App() {
       });
     });
     showToast(`${activeDeviceName} synced`, 'Active wearable streams updated');
-  }, [showToast, wearables.pairedDeviceId, wearables.sensors.heartRateHrv, wearables.sensors.steps]);
+  }, [
+    settings.watchConnected,
+    showToast,
+    wearables.pairedDeviceId,
+    wearables.sensors.heartRateHrv,
+    wearables.sensors.steps,
+  ]);
 
   const handleSimulateWatchCheckIn = useCallback(
     (emotionId: string, note: string) => {
+      const activeDevice = getWearableDeviceInfo(wearables.pairedDeviceId);
+      if (!activeDevice) {
+        showToast(
+          'No wearable paired',
+          'Pair a device in Settings → Devices to simulate a wrist check-in.'
+        );
+        return;
+      }
       setSelectedSync([]);
       lastQuickLogRef.current = null;
       const def = ALL_EMOTIONS_MAP[emotionId] ?? ALL_EMOTIONS_MAP['calm'];
@@ -1263,23 +1358,37 @@ export default function App() {
         setHandoffNoteDraft(note);
         showToast(
           `Watch check-in synced: ${def.label}`,
-          'Phone Handoff ready: add a quick follow-up note'
+          'Phone Handoff ready: add a quick follow-up note',
+          {
+            label: 'Add Note',
+            onClick: () => {
+              setSettingsTab(null);
+              setHandoffNoteOpen(true);
+            },
+          }
         );
       } else {
         showToast(`Watch check-in synced: ${def.label}`, 'Tagged as Logged via Watch');
       }
     },
-    [createEntry, setSelectedSync, showToast, wearables.phoneHandoff]
+    [createEntry, setSelectedSync, showToast, wearables.pairedDeviceId, wearables.phoneHandoff]
   );
 
   const handleSimulateStressSpike = useCallback(() => {
+    const activeDevice = getWearableDeviceInfo(wearables.pairedDeviceId);
+    if (!activeDevice) {
+      showToast(
+        'No wearable paired',
+        'Pair a device in Settings → Devices to simulate an elevated HR shift.'
+      );
+      return;
+    }
     setSelectedSync([]);
     lastQuickLogRef.current = null;
     const now = new Date();
     const currentKey = toLocalDateKey(now);
     const currentWin = getDayWindowFromHour(now.getHours());
-    const activeDeviceName =
-      getWearableDeviceInfo(wearables.pairedDeviceId)?.name ?? 'Pixel Watch';
+    const activeDeviceName = activeDevice.name;
     const stressed = ALL_EMOTIONS_MAP['stressed'];
     const created = createEntry(
       stressed,
@@ -1288,12 +1397,46 @@ export default function App() {
       'watch'
     );
     setBiometrics((prev) => {
-      const targetKey = prev.some((b) => b.dateKey === currentKey)
-        ? currentKey
-        : prev[prev.length - 1]?.dateKey;
-      if (!targetKey) return prev;
-      return prev.map((b) => {
-        if (b.dateKey !== targetKey) return b;
+      const hasToday = prev.some((b) => b.dateKey === currentKey);
+      const sourceList = hasToday
+        ? prev
+        : (() => {
+            const template = prev[prev.length - 1];
+            const baseRhr = template?.restingHr ?? 62;
+            const baseHrv = template?.hrvMs ?? 52;
+            const baseSleepH = template?.sleepHours ?? 7.4;
+            const baseSleepQ = template?.sleepQuality ?? 82;
+            const baseSteps = template?.steps ?? 5890;
+            const makeWin = (w: 'morn' | 'mid' | 'aft' | 'eve') => ({
+              window: w,
+              hrvMs: baseHrv,
+              restingHr: baseRhr,
+              steps: Math.round(baseSteps * 0.25),
+              recoveryStatus: (baseHrv >= 49
+                ? 'Optimal HRV'
+                : baseHrv >= 41
+                  ? 'Balanced'
+                  : 'Strained') as 'Optimal HRV' | 'Balanced' | 'Strained',
+            });
+            const todayRecord: DailyBiometrics = {
+              dateKey: currentKey,
+              sleepHours: baseSleepH,
+              sleepQuality: baseSleepQ,
+              hrvMs: baseHrv,
+              restingHr: baseRhr,
+              steps: baseSteps,
+              optimalHrv: baseHrv >= 48 && baseSleepQ >= 76,
+              windows: {
+                morn: makeWin('morn'),
+                mid: makeWin('mid'),
+                aft: makeWin('aft'),
+                eve: makeWin('eve'),
+              },
+            };
+            return [...prev, todayRecord];
+          })();
+      return sourceList.map((b) => {
+        if (b.dateKey !== currentKey) return b;
         const nextRhr = Math.min(84, b.restingHr + 9);
         const nextHrv = Math.max(31, b.hrvMs - 12);
         const nextSleepH = Math.max(5.5, Number((b.sleepHours - 1.1).toFixed(1)));
@@ -1321,8 +1464,20 @@ export default function App() {
     if (wearables.phoneHandoff) {
       setHandoffEntry(created);
       setHandoffNoteDraft(created.note);
+      showToast(
+        'Stress & elevated HR simulated',
+        'Burnout Gauge & Trends updated live · Phone Handoff ready',
+        {
+          label: 'Add Note',
+          onClick: () => {
+            setSettingsTab(null);
+            setHandoffNoteOpen(true);
+          },
+        }
+      );
+    } else {
+      showToast('Stress & elevated HR simulated', 'Burnout Gauge & Trends updated live');
     }
-    showToast('Stress & elevated HR simulated', 'Burnout Gauge & D3 Heatmap updated live');
   }, [createEntry, setSelectedSync, showToast, wearables.pairedDeviceId, wearables.phoneHandoff]);
 
   // Routine Actions
@@ -1414,6 +1569,7 @@ export default function App() {
   }, [setSelectedSync, showToast]);
 
   const handleClearAllEntries = useCallback(() => {
+    needsEntriesSeedRef.current = false;
     lastTapByEmotionRef.current.clear();
     latestEntryRef.current = null;
     lastQuickLogRef.current = null;
@@ -1431,6 +1587,13 @@ export default function App() {
   }, [showToast]);
 
   const handleLaunchProtocol = useCallback((p: ResetProtocol) => {
+    setQuickSheetOpen(false);
+    setSettingsTab(null);
+    setNudgesModalOpen(false);
+    setTherapistModalOpen(false);
+    setRoutineBuilderTarget(null);
+    setPanicAnchorOpen(false);
+    setHandoffNoteOpen(false);
     setActivePlayer({ protocols: [p] });
   }, []);
 
@@ -1476,6 +1639,12 @@ export default function App() {
   // TrendsTab, CoachTab, ExpandingCapsuleDock & QuickCheckInSheet never breaks on unrelated state updates
   const handleOpenManageNudges = useCallback(() => {
     setQuickSheetOpen(false);
+    setSettingsTab(null);
+    setTherapistModalOpen(false);
+    setRoutineBuilderTarget(null);
+    setActivePlayer(null);
+    setPanicAnchorOpen(false);
+    setHandoffNoteOpen(false);
     setNudgesModalOpen(true);
   }, []);
   const handleNavigateRoutines = useCallback(() => handleSelectTab('routines'), [handleSelectTab]);
@@ -1495,11 +1664,20 @@ export default function App() {
   const handleOpenTherapistSummary = useCallback(() => {
     setQuickSheetOpen(false);
     setSettingsTab(null);
+    setNudgesModalOpen(false);
+    setRoutineBuilderTarget(null);
+    setActivePlayer(null);
+    setPanicAnchorOpen(false);
     setHandoffNoteOpen(false);
     setTherapistModalOpen(true);
   }, []);
   const handleOpenSettingsTab = useCallback((tab: SettingsTabId) => {
     setQuickSheetOpen(false);
+    setNudgesModalOpen(false);
+    setTherapistModalOpen(false);
+    setRoutineBuilderTarget(null);
+    setActivePlayer(null);
+    setPanicAnchorOpen(false);
     setHandoffNoteOpen(false);
     setSettingsTab(tab);
   }, []);
@@ -1513,20 +1691,13 @@ export default function App() {
     []
   );
   const handleOpenPhoneHandoffFromSettings = useCallback(() => {
+    if (!handoffEntry) {
+      showToast('No watch check-in queued', 'Simulate a watch check-in first to add a handoff note.');
+      return;
+    }
     setSettingsTab(null);
     setHandoffNoteOpen(true);
-  }, []);
-  const handleOpenCoachFromSettings = useCallback(() => {
-    setSettingsTab(null);
-    handleSelectTab('coach');
-    if (coachFocusTimerRef.current) window.clearTimeout(coachFocusTimerRef.current);
-    coachFocusTimerRef.current = window.setTimeout(() => {
-      coachFocusTimerRef.current = null;
-      if (activeTabRef.current === 'coach') {
-        document.getElementById('coach-composer-input')?.focus();
-      }
-    }, 260);
-  }, [handleSelectTab]);
+  }, [handoffEntry, showToast]);
   const handleLaunchBreathingFromSettings = useCallback(() => {
     setSettingsTab(null);
     handleLaunchBreathingReset();
@@ -1651,6 +1822,7 @@ export default function App() {
                 <Suspense fallback={<ExpressiveTabSkeleton variant="routines" />}>
                   <RoutinesTab
                     isActive={activeTab === 'routines'}
+                    todayDateKey={todayDateKey}
                     routines={routines}
                     entries={deferredEntries}
                     latestEntry={latestEntry}
@@ -1686,6 +1858,7 @@ export default function App() {
                 <Suspense fallback={<ExpressiveTabSkeleton variant="log" />}>
                   <LogTab
                     isActive={activeTab === 'log'}
+                    todayDateKey={todayDateKey}
                     entries={deferredEntries}
                     settings={effectiveSettings}
                     onDeleteEntry={handleDeleteEntry}
@@ -1714,6 +1887,7 @@ export default function App() {
                 <Suspense fallback={<ExpressiveTabSkeleton variant="trends" />}>
                   <TrendsTab
                     isActive={activeTab === 'trends'}
+                    todayDateKey={todayDateKey}
                     entries={deferredEntries}
                     biometrics={biometrics}
                     rangeDays={rangeDays}
@@ -1748,10 +1922,13 @@ export default function App() {
                 <Suspense fallback={<ExpressiveTabSkeleton variant="coach" />}>
                   <CoachTab
                     isActive={activeTab === 'coach'}
+                    todayDateKey={todayDateKey}
                     messages={coachMessages}
                     biometrics={biometrics}
                     entries={deferredEntries}
                     settings={effectiveSettings}
+                    wearableSensors={wearables.sensors}
+                    pairedDeviceId={wearables.pairedDeviceId}
                     onAddMessage={handleAddCoachMessage}
                     onClearChat={handleClearCoach}
                     onLaunchProtocol={handleLaunchProtocol}
@@ -1764,14 +1941,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Soft Bottom Scroll Edge Fade (Today, Routines, Mood Log, Trends — directly beneath floating bottom dock) */}
-      <div
-        aria-hidden="true"
-        data-hidden={isAnyOverlayOpen || activeTab === 'coach' ? 'true' : 'false'}
-        className="wb-edge-veil-bottom"
-      />
-
-      {/* Pattern 3: Expanding Active-Tab Capsule Dock with GPU Sliding Pill & Integrated (+) */}
+      {/* Pattern 3: Expanding Active-Tab Capsule Dock with GPU Sliding Pill, Synchronized Veil & Integrated (+) */}
       <ExpandingCapsuleDock
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -1781,6 +1951,8 @@ export default function App() {
         locked={isOverlayActive}
         plainLanguage={a11y.plainLanguage}
         quickCheckInOpen={quickSheetOpen}
+        readingComfort={a11y.readingComfort}
+        showBottomVeil={!isAnyOverlayOpen && activeTab !== 'coach'}
         reduceMotion={a11y.reduceMotion}
         calmMode={a11y.calmMode}
       />
@@ -1854,6 +2026,13 @@ export default function App() {
             entries={entries}
             biometrics={biometrics}
             rangeDays={rangeDays}
+            todayDateKey={todayDateKey}
+            deviceName={
+              wearables.pairedDeviceId === null
+                ? null
+                : (getWearableDeviceInfo(wearables.pairedDeviceId)?.name ?? null)
+            }
+            wearableSensors={wearables.sensors}
             onClose={() => setTherapistModalOpen(false)}
           />
         )}
@@ -1872,7 +2051,6 @@ export default function App() {
             onSimulateWatchCheckIn={handleSimulateWatchCheckIn}
             onSimulateStressSpike={handleSimulateStressSpike}
             onOpenPhoneHandoff={handleOpenPhoneHandoffFromSettings}
-            onOpenCoach={handleOpenCoachFromSettings}
             onLaunchBreathingReset={handleLaunchBreathingFromSettings}
             onResetAppDefaults={handleResetAppDefaults}
             onResetDemoData={handleResetDemoData}
@@ -1981,6 +2159,9 @@ export default function App() {
             onLaunchPanicAnchor={handleLaunchPanicAnchor}
             onOpenTherapistSummary={handleOpenTherapistSummary}
             onOpenSettingsTab={handleOpenSettingsTab}
+            onSyncWatch={handleSyncWatch}
+            onSimulateWatchCheckIn={handleSimulateWatchCheckIn}
+            onSimulateStressSpike={handleSimulateStressSpike}
           />
         </Suspense>
       )}

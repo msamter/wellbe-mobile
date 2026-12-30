@@ -170,9 +170,6 @@
 
   /* Elevation & Motion */
   --shadow-card: 0 1px 2px rgba(22, 25, 22, 0.05);
-  --motion-fast: 150ms;
-  --motion-base: 220ms;
-  --motion-curve: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Chart Gridlines & Axis */
   --chart-grid: rgba(22, 25, 22, 0.09);
@@ -623,6 +620,7 @@ html[data-calm-mode="true"][data-high-contrast="true"] {
   --accent-highlight: #E9E4FA;
   --accent-highlight-ink: var(--palette-deep-plum);
   --accent-highlight-border: var(--palette-deep-plum);
+  --dock-active-indicator: var(--palette-deep-plum);
 }
 
 html.dark[data-calm-mode="true"][data-high-contrast="true"] {
@@ -653,6 +651,16 @@ html[data-high-contrast="true"] .wb-chip-count {
 html[data-high-contrast="true"] .wb-surface {
   border-width: 1.5px;
   border-color: var(--border-strong);
+}
+
+html[data-high-contrast="true"] .liquid-glass,
+html[data-high-contrast="true"] .liquid-glass-strong {
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+  background: var(--surface-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-card);
 }
 
 /* ==========================================================================
@@ -924,6 +932,12 @@ html[data-reduce-motion="true"] button:active {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  html:not([data-reduce-motion="false"]) button:hover,
+  html:not([data-reduce-motion="false"]) button:active {
+    transform: none !important;
   }
 }
 
@@ -973,6 +987,10 @@ html[data-reduce-motion="true"] button:active {
   padding-bottom: calc(
     var(--capsule-dock-height, 60px) + var(--capsule-dock-lift, 16px) + env(safe-area-inset-bottom, 0px) + 12px
   );
+}
+
+html[data-keyboard-open="true"] .pb-safe-coach {
+  padding-bottom: 0.5rem;
 }
 
 /* Viewport-locked flex shell for Coach tab (top navbar + flex-1 main + fixed bottom capsule dock) */
@@ -1077,7 +1095,7 @@ body.is-drag-scrolling [role="button"] {
 .wb-settings-rail {
   box-sizing: border-box;
   flex-shrink: 0;
-  width: 88px;
+  width: 90px;
   padding: 10px 6px calc(env(safe-area-inset-bottom, 0px) + 16px);
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -1100,12 +1118,12 @@ body.is-drag-scrolling [role="button"] {
 }
 
 html[data-reading-comfort="true"] .wb-settings-rail {
-  width: 96px;
+  width: 98px;
 }
 
 @media (min-width: 768px) {
   html[data-reading-comfort="true"] .wb-settings-rail {
-    width: 116px;
+    width: 118px;
   }
 }
 
@@ -1150,10 +1168,11 @@ html[data-high-contrast="true"] .wb-dock-tile-active {
 .wb-dock-label {
   display: block;
   max-width: 100%;
+  padding-inline: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -1162,8 +1181,9 @@ html[data-high-contrast="true"] .wb-dock-tile-active {
 
 @media (min-width: 1024px) {
   .wb-dock-label {
+    padding-inline: 0;
     text-align: left;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     letter-spacing: -0.005em;
   }
@@ -1230,7 +1250,7 @@ html[data-reading-comfort="true"] .wb-dock-label {
   gap: 0.625rem;
 }
 
-@container settings-pane (min-width: 245px) {
+@container settings-pane (min-width: 268px) {
   .wb-pane-mini-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1277,7 +1297,7 @@ html[data-reading-comfort="true"] .wb-dock-label {
 }
 
 /* Anti-Sandwich Container Query Rules:
-   <= 380px pane -> breathable 2-row stacked card (full-width text header + full-width action footer)
+   <= 380px pane -> breathable stacked card with wrapping action footer (stacks full-width below ~288px)
    >= 381px pane -> crisp 1-row horizontal flex layout */
 .wb-pane-item-card {
   display: flex;
@@ -1289,16 +1309,16 @@ html[data-reading-comfort="true"] .wb-dock-label {
 .wb-pane-item-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 0.5rem;
   width: 100%;
 }
 
 .wb-pane-item-actions > button,
 .wb-pane-item-actions > a {
-  flex: 1 1 0%;
+  flex: 1 1 8.75rem;
   min-width: 0;
-  width: 100%;
+  max-width: 100%;
   justify-content: center;
 }
 
@@ -1325,6 +1345,7 @@ html[data-reading-comfort="true"] .wb-dock-label {
   .wb-pane-item-actions {
     width: auto;
     flex-shrink: 0;
+    align-items: center;
     justify-content: flex-end;
   }
 
@@ -1347,14 +1368,14 @@ html[data-reading-comfort="true"] .wb-dock-label {
 }
 
 /* Segmented Controls inside Settings Right Pane:
-   4-option controls cleanly wrap to 2x2 below 340px pane width, and 1x4 at >= 340px */
+   4-option controls cleanly wrap to 2x2 below 368px pane width, and 1x4 at >= 368px */
 .wb-pane-seg-4 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.25rem;
 }
 
-@container settings-pane (min-width: 340px) {
+@container settings-pane (min-width: 368px) {
   .wb-pane-seg-4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1366,7 +1387,7 @@ html[data-reading-comfort="true"] .wb-dock-label {
   gap: 0.25rem;
 }
 
-@container settings-pane (min-width: 240px) {
+@container settings-pane (min-width: 268px) {
   .wb-pane-seg-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2358,6 +2379,14 @@ html.dark[data-high-contrast="true"] .wb-emotion-cue-chip {
   background-color: rgba(9, 0, 26, 0.48);
 }
 
+html[data-high-contrast="true"][data-reduce-transparency="true"] .wb-emotion-cue-chip {
+  background-color: var(--surface-card);
+}
+
+html.dark[data-high-contrast="true"][data-reduce-transparency="true"] .wb-emotion-cue-chip {
+  background-color: var(--surface-card);
+}
+
 /* Reading Comfort: unwrap definition cleanly with overflow-wrap: anywhere & generous line-height */
 html[data-reading-comfort="true"] .wb-emotion-definition {
   display: block;
@@ -2480,7 +2509,6 @@ html[data-reduce-transparency="true"] .wb-emotion-tile-fill {
 }
 
 .wb-emotion-tile-sheet {
-  --tile-radius: 12px;
   height: 100%;
   width: 100%;
   min-height: 0;
@@ -2493,6 +2521,19 @@ html[data-reduce-transparency="true"] .wb-emotion-tile-fill {
 .wb-emotion-tile-sheet .wb-emotion-tile-glyph svg {
   width: clamp(18px, 2.25dvh, 22px);
   height: clamp(18px, 2.25dvh, 22px);
+}
+
+@media (max-height: 540px) {
+  .wb-emotion-matrix-sheet {
+    height: auto;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(44px, auto);
+  }
+
+  .wb-emotion-tile-sheet {
+    min-height: 44px;
+    height: auto;
+  }
 }
 
 @media (min-width: 640px) {
@@ -2965,12 +3006,12 @@ html[data-reading-comfort="true"] .wb-capsule-dock-wrap {
   }
 
   .wb-capsule-tab {
-    min-width: 34px;
+    min-width: 36px;
     padding: 0 5px;
   }
 
   .wb-capsule-tab[data-active="true"] {
-    padding: 8px 11px;
+    padding: 8px 10px;
   }
 
   .wb-capsule-label {
@@ -3178,6 +3219,7 @@ html.dark[data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"] {
   justify-content: center;
   flex: 1 1 0%;
   min-width: 38px;
+  min-height: 44px;
   height: 46px;
   padding: 0 8px;
   border-radius: 9999px;
@@ -3192,12 +3234,13 @@ html.dark[data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"] {
     color 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Invisible vertical 48px touch expansion bounded horizontally so compact tabs never overlap neighbors */
+/* Invisible touch target expansion keeping compact dock tabs >= 44x44px on narrow phones */
 .wb-capsule-tab::before {
   content: '';
   position: absolute;
-  inset: -4px 0;
-  min-height: 48px;
+  inset: -2px -3px;
+  min-width: 44px;
+  min-height: 46px;
   border-radius: 18px;
 }
 
@@ -3322,16 +3365,28 @@ html[data-reduce-transparency="true"] .wb-capsule-plus-btn {
   border-width: 1.5px;
 }
 
+/* Max Clarity Preset (High-Contrast + Reduce Transparency) Dock Parity */
+html[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsule-dock,
+html.dark[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsule-dock {
+  background: var(--capsule-bg) !important;
+  border: 1.5px solid var(--capsule-border) !important;
+}
+
+html[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsule-active-pill,
+html.dark[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsule-active-pill {
+  background: var(--capsule-pill-bg) !important;
+  border: 1.5px solid var(--capsule-pill-border) !important;
+}
+
+html[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"],
+html.dark[data-high-contrast="true"][data-reduce-transparency="true"] .wb-capsule-tab[data-active="true"] {
+  color: var(--capsule-pill-fg) !important;
+}
+
 /* Compact Viewport Adjustments (320px–412px) & Reading Comfort */
 @media (max-width: 412px) {
   .wb-capsule-dock-wrap {
     gap: 8px;
-  }
-}
-
-@media (max-width: 360px) {
-  .wb-capsule-dock-wrap {
-    width: calc(100% - 20px);
   }
 }
 
@@ -3345,7 +3400,8 @@ html[data-reduce-transparency="true"] .wb-capsule-plus-btn {
   }
 
   .wb-capsule-tab {
-    min-width: 34px;
+    min-width: 36px;
+    min-height: 44px;
     height: 44px;
     padding: 0 5px;
   }
@@ -3368,9 +3424,16 @@ html[data-reduce-transparency="true"] .wb-capsule-plus-btn {
   }
 }
 
+@media (max-width: 359px) {
+  .wb-capsule-dock-wrap {
+    width: calc(100% - 8px);
+    gap: 4px;
+  }
+}
+
 @container capsule-dock (max-width: 332px) {
   .wb-capsule-dock {
-    padding: 4px;
+    padding: 3px;
   }
 
   .wb-capsule-tabs {
@@ -3378,31 +3441,32 @@ html[data-reduce-transparency="true"] .wb-capsule-plus-btn {
   }
 
   .wb-capsule-tab {
-    min-width: 30px;
-    height: 42px;
-    padding: 0 3px;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 2px;
   }
 
   .wb-capsule-tab[data-active="true"] {
-    padding: 8px 10px;
+    padding: 7px 6px;
   }
 
   .wb-capsule-tab[data-active="true"] .wb-capsule-label-wrap {
-    margin-left: 5px;
+    margin-left: 3px;
   }
 
   .wb-capsule-tab-icon {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
   }
 
   .wb-capsule-label {
-    font-size: 0.74rem;
+    font-size: 0.6875rem;
   }
 
   .wb-capsule-plus-btn {
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -4048,9 +4112,9 @@ html[data-reduce-motion="true"] .wb-log-row:hover .wb-log-row-glyph {
     color 140ms ease;
 }
 
-.wb-routine-card:active:not(:has(input:focus, textarea:focus)),
-.wb-pane-item-card:active:not(:has(input:focus, textarea:focus, select:focus)),
-.wb-pane-toggle-row:active:not(:has(input:focus, textarea:focus, select:focus)),
+.wb-routine-card:active:not(:has(input:focus, textarea:focus, button:active, a:active, [role="switch"]:active)),
+.wb-pane-item-card:active:not(:has(input:focus, textarea:focus, select:focus, button:active, a:active, [role="switch"]:active)),
+.wb-pane-toggle-row:active:not(:has(input:focus, textarea:focus, select:focus, button:active, a:active, [role="switch"]:active)),
 .wb-bento-header:active:not(:disabled),
 .wb-dock-tile:active:not(:disabled),
 .wb-settings-pane button:active:not(:disabled) {
@@ -4097,7 +4161,7 @@ html[data-high-contrast="true"] .wb-surface:hover,
 html[data-high-contrast="true"] .wb-surface:active,
 html[data-high-contrast="true"] .wb-bento-card:hover,
 html[data-high-contrast="true"] .wb-bento-card:active {
-  border-color: var(--border-hairline);
+  border-color: var(--border-strong);
 }
 
 /* ==========================================================================
@@ -4313,7 +4377,11 @@ html[data-reduce-motion="true"] .wb-toast-banner[data-exiting="true"] {
   .wb-bento-card,
   .wb-capsule-dock,
   .wb-latest-emotion-surface,
-  .wb-toast-banner {
+  .wb-toast-banner,
+  .liquid-glass,
+  .liquid-glass-strong,
+  [role="dialog"],
+  [role="alertdialog"] {
     border: 1px solid CanvasText !important;
     box-shadow: none !important;
   }
@@ -4325,27 +4393,117 @@ html[data-reduce-motion="true"] .wb-toast-banner[data-exiting="true"] {
     forced-color-adjust: auto;
   }
 
-  .wb-capsule-fab {
+  .wb-capsule-plus-btn {
     border: 2px solid ButtonBorder !important;
   }
 
-  [role="switch"] > span:last-child {
+  [role="switch"]:not(.wb-pane-toggle-switch) {
+    border: 1px solid ButtonBorder !important;
+  }
+
+  [role="switch"]:not(.wb-pane-toggle-switch)[aria-checked="true"] {
+    border: 2px solid Highlight !important;
+  }
+
+  .wb-pane-toggle-switch > span:last-child {
     border: 2px solid ButtonBorder !important;
     forced-color-adjust: none;
     background-color: Canvas !important;
   }
 
-  [role="switch"][aria-checked="true"] > span:last-child {
+  .wb-pane-toggle-switch[aria-checked="true"] > span:last-child {
     border-color: Highlight !important;
     background-color: Highlight !important;
   }
 
-  [role="switch"] > span:last-child > span {
+  .wb-pane-toggle-switch > span:last-child > span {
     background-color: ButtonText !important;
   }
 
-  [role="switch"][aria-checked="true"] > span:last-child > span {
+  .wb-pane-toggle-switch[aria-checked="true"] > span:last-child > span {
     background-color: HighlightText !important;
+  }
+}
+
+/* ==========================================================================
+   13. Print Media Styles (Therapist Clinical Overview & Billing Receipt)
+   - Isolates portaled .wb-print-root sheets from the app shell, scrims & dock
+   - Expands fixed/overflow containers so long summaries & receipts do not clip
+   - Normalizes dark-mode tokens to crisp monochrome ink on white paper
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  :root,
+  html.dark {
+    --surface-canvas: #ffffff !important;
+    --surface-card: #ffffff !important;
+    --surface-subtle: #f7f7f7 !important;
+    --ink-primary: #111111 !important;
+    --ink-secondary: #2b2b2b !important;
+    --ink-muted: #4b5563 !important;
+    --border-hairline: #d1d5db !important;
+    --border-strong: #9ca3af !important;
+    --accent-primary: #111111 !important;
+    --bio-mint: #1b544a !important;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  body:has(.wb-print-root) > :not(.wb-print-root) {
+    display: none !important;
+  }
+
+  .wb-no-print,
+  header[data-top-utility-bar="true"],
+  .wb-capsule-dock-wrap,
+  .wb-edge-veil-top,
+  .wb-edge-veil-bottom,
+  .wb-toast-banner,
+  .skip-link {
+    display: none !important;
+  }
+
+  .wb-print-root {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .wb-print-sheet {
+    max-width: 100% !important;
+    max-height: none !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .wb-print-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    background: #fafafa !important;
+    border-color: #d1d5db !important;
+    color: #111111 !important;
   }
 }
 

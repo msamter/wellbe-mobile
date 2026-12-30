@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { m, useReducedMotion } from 'motion/react';
-import { useAccessibility } from '../context/AccessibilityContext';
+import { m } from 'motion/react';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import {
   getM3Spring,
   m3Shapes,
@@ -29,9 +32,8 @@ export const ExpressiveSkeletonBone: React.FC<ExpressiveSkeletonBoneProps> = ({
   className = '',
   style,
 }) => {
-  const osReduced = useReducedMotion();
-  const { reduceMotion, calmMode } = useAccessibility();
-  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
+  const { calmMode } = useAccessibility();
+  const effectiveReduceMotion = useEffectiveReduceMotion();
 
   return (
     <div
@@ -79,8 +81,8 @@ export const ExpressiveSkeletonBone: React.FC<ExpressiveSkeletonBoneProps> = ({
  * Under Reduce Motion, renders a calm static squircle without rotation.
  */
 const MORPH_SHAPES = [
-  { borderRadius: '999px', scale: 1 },
-  { borderRadius: '10px', scale: 0.92 },
+  { borderRadius: '50% 50% 50% 50% / 50% 50% 50% 50%', scale: 1 },
+  { borderRadius: '28% 28% 28% 28% / 28% 28% 28% 28%', scale: 0.92 },
   { borderRadius: m3Shapes.organicBlob, scale: 1.04 },
   { borderRadius: m3Shapes.softBurst, scale: 0.96 },
 ] as const;
@@ -96,10 +98,9 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
   label = 'Loading',
   className = '',
 }) => {
-  const osReduced = useReducedMotion();
-  const { reduceMotion, calmMode } = useAccessibility();
-  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
-  const [step, setStep] = useState(0);
+  const { calmMode } = useAccessibility();
+  const effectiveReduceMotion = useEffectiveReduceMotion();
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (effectiveReduceMotion) return;
@@ -109,7 +110,7 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
     const start = () => {
       if (id !== null || document.hidden) return;
       id = window.setInterval(() => {
-        setStep((prev) => (prev + 1) % MORPH_SHAPES.length);
+        setTick((prev) => prev + 1);
       }, intervalMs);
     };
 
@@ -133,7 +134,9 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
     };
   }, [effectiveReduceMotion, calmMode]);
 
-  const current = effectiveReduceMotion ? MORPH_SHAPES[1] : MORPH_SHAPES[step];
+  const current = effectiveReduceMotion
+    ? MORPH_SHAPES[1]
+    : MORPH_SHAPES[tick % MORPH_SHAPES.length];
   const spring = getM3Spring('fastSpatial', {
     reduceMotion: effectiveReduceMotion,
     calmMode,
@@ -154,11 +157,11 @@ export const ExpressiveMorphLoader: React.FC<ExpressiveMorphLoaderProps> = ({
       <m.div
         animate={
           effectiveReduceMotion
-            ? { borderRadius: '10px', scale: 1, rotate: 0 }
+            ? { borderRadius: MORPH_SHAPES[1].borderRadius, scale: 1, rotate: 0 }
             : {
                 borderRadius: current.borderRadius,
                 scale: current.scale,
-                rotate: step * 90,
+                rotate: tick * 90,
               }
         }
         transition={spring}
@@ -182,9 +185,8 @@ export const ExpressiveCardSkeleton: React.FC<{
   mediaHeight?: number;
   compact?: boolean;
 }> = ({ showMedia = true, mediaHeight = 124, compact = false }) => {
-  const osReduced = useReducedMotion();
-  const { reduceMotion, calmMode } = useAccessibility();
-  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
+  const { calmMode } = useAccessibility();
+  const effectiveReduceMotion = useEffectiveReduceMotion();
   const transition = getM3Spring('defaultEffects', {
     reduceMotion: effectiveReduceMotion,
     calmMode,
@@ -246,9 +248,8 @@ export const ExpressiveStaggerReveal: React.FC<{
   className?: string;
   children: React.ReactNode;
 }> = ({ index = 0, className = '', children }) => {
-  const osReduced = useReducedMotion();
-  const { reduceMotion, calmMode } = useAccessibility();
-  const effectiveReduceMotion = Boolean(osReduced || reduceMotion);
+  const { calmMode } = useAccessibility();
+  const effectiveReduceMotion = useEffectiveReduceMotion();
   const transition = getM3Spring('defaultSpatial', {
     reduceMotion: effectiveReduceMotion,
     calmMode,

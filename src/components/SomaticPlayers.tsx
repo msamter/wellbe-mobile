@@ -83,6 +83,9 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
     const a11y = useAccessibility();
     const engineRef = useRef<SoothingAmbientEngine | null>(null);
     const isMountedRef = useRef(true);
+    const lastNonZeroVolumeRef = useRef(50);
+    const gestureStartedRef = useRef(false);
+    const prevMutedByQuietRef = useRef(mutedByQuietMode);
     const [musicEnabled, setMusicEnabled] = useState(!mutedByQuietMode);
     const [isMuted, setIsMuted] = useState(mutedByQuietMode);
     const [volume, setVolume] = useState(50);
@@ -100,6 +103,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       isMountedRef.current = true;
       return () => {
         isMountedRef.current = false;
+        gestureStartedRef.current = false;
         if (engineRef.current) {
           engineRef.current.stopAndDispose();
           engineRef.current = null;
@@ -107,31 +111,58 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       };
     }, []);
 
-    // Sync quiet-mode toggles cleanly
+    // Sync quiet-mode transitions cleanly without clobbering manual music pause state
     useEffect(() => {
+      const wasMutedByQuiet = prevMutedByQuietRef.current;
+      prevMutedByQuietRef.current = mutedByQuietMode;
+      if (mutedByQuietMode === wasMutedByQuiet) return;
+
       if (mutedByQuietMode) {
         setIsMuted(true);
       } else {
         setIsMuted(false);
         setMusicEnabled(true);
+        if (volume === 0) {
+          setVolume(lastNonZeroVolumeRef.current || 45);
+        }
       }
-    }, [mutedByQuietMode]);
+    }, [mutedByQuietMode, volume]);
 
     const shouldPlay = musicEnabled && sessionRunning && !mutedByQuietMode;
     const isAudiblyPlaying = shouldPlay && !isMuted && volume > 0 && !needsTapToUnlock;
+
+    const startFromGesture = useCallback(
+      (targetVol: number) => {
+        gestureStartedRef.current = true;
+        const engine = getOrCreateEngine();
+        void engine.start(targetVol / 100, false).then((started) => {
+          if (isMountedRef.current) setNeedsTapToUnlock(!started);
+        });
+      },
+      [getOrCreateEngine]
+    );
 
     // Drive procedural Web Audio engine smoothly on play/pause state changes
     useEffect(() => {
       let cancelled = false;
 
       if (shouldPlay) {
+        if (gestureStartedRef.current) {
+          gestureStartedRef.current = false;
+          return () => {
+            cancelled = true;
+          };
+        }
         const engine = getOrCreateEngine();
         void engine.start(volume / 100, isMuted).then((started) => {
           if (cancelled) return;
           setNeedsTapToUnlock(!started);
         });
-      } else if (engineRef.current) {
-        engineRef.current.pause();
+      } else {
+        gestureStartedRef.current = false;
+        if (engineRef.current) {
+          engineRef.current.pause();
+        }
       }
 
       return () => {
@@ -143,21 +174,20 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
 
     // Smoothly ramp gain when volume or mute changes while running
     useEffect(() => {
-      if (!engineRef.current) return;
+      if (!engineRef.current || !shouldPlay) return;
       engineRef.current.setVolume(volume / 100, isMuted || mutedByQuietMode);
-    }, [volume, isMuted, mutedByQuietMode]);
+    }, [volume, isMuted, mutedByQuietMode, shouldPlay]);
 
     const handleToggleMusic = useCallback(() => {
+      const restoredVol = volume > 0 ? volume : Math.max(15, lastNonZeroVolumeRef.current || 45);
       // Explicit user gesture unlocks Web Audio immediately if autoplay was blocked
       if (mutedByQuietMode && onRequestUnmuteSession) {
         onRequestUnmuteSession();
         setIsMuted(false);
         setMusicEnabled(true);
+        if (volume === 0) setVolume(restoredVol);
         if (sessionRunning) {
-          const engine = getOrCreateEngine();
-          void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-            if (isMountedRef.current) setNeedsTapToUnlock(!started);
-          });
+          startFromGesture(restoredVol);
         }
         return;
       }
@@ -165,11 +195,9 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       if (needsTapToUnlock) {
         setIsMuted(false);
         setMusicEnabled(true);
+        if (volume === 0) setVolume(restoredVol);
         if (sessionRunning) {
-          const engine = getOrCreateEngine();
-          void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-            if (isMountedRef.current) setNeedsTapToUnlock(!started);
-          });
+          startFromGesture(restoredVol);
         }
         return;
       }
@@ -177,16 +205,13 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       const nextEnabled = !musicEnabled;
       setMusicEnabled(nextEnabled);
       if (nextEnabled) {
-        const nextVol = volume === 0 ? 45 : volume;
-        if (volume === 0) setVolume(nextVol);
+        if (volume === 0) setVolume(restoredVol);
         if (isMuted) setIsMuted(false);
         if (sessionRunning) {
-          const engine = getOrCreateEngine();
-          void engine.start(nextVol / 100, false).then((started) => {
-            if (isMountedRef.current) setNeedsTapToUnlock(!started);
-          });
+          startFromGesture(restoredVol);
         }
       } else {
+        gestureStartedRef.current = false;
         engineRef.current?.pause();
       }
     }, [
@@ -197,32 +222,34 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       sessionRunning,
       volume,
       isMuted,
-      getOrCreateEngine,
+      startFromGesture,
     ]);
 
     const handleToggleMute = useCallback(() => {
+      const restoredVol = volume > 0 ? volume : Math.max(15, lastNonZeroVolumeRef.current || 45);
       if (mutedByQuietMode && onRequestUnmuteSession) {
         onRequestUnmuteSession();
         setIsMuted(false);
         setMusicEnabled(true);
+        if (volume === 0) setVolume(restoredVol);
         if (sessionRunning) {
-          const engine = getOrCreateEngine();
-          void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-            if (isMountedRef.current) setNeedsTapToUnlock(!started);
-          });
+          startFromGesture(restoredVol);
         }
         return;
       }
 
-      const nextMuted = !isMuted;
+      const effectivelyMuted = isMuted || volume === 0;
+      const nextMuted = !effectivelyMuted;
       setIsMuted(nextMuted);
-      if (!nextMuted && needsTapToUnlock && shouldPlay) {
-        const engine = getOrCreateEngine();
-        void engine.start(Math.max(0.25, volume / 100), false).then((started) => {
-          if (isMountedRef.current) setNeedsTapToUnlock(!started);
-        });
+      if (!nextMuted) {
+        if (volume === 0) setVolume(restoredVol);
+        if (needsTapToUnlock && shouldPlay) {
+          startFromGesture(restoredVol);
+        } else {
+          engineRef.current?.setVolume(restoredVol / 100, false);
+        }
       } else {
-        engineRef.current?.setVolume(volume / 100, nextMuted);
+        engineRef.current?.setVolume(volume / 100, true);
       }
     }, [
       mutedByQuietMode,
@@ -232,11 +259,14 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
       sessionRunning,
       shouldPlay,
       volume,
-      getOrCreateEngine,
+      startFromGesture,
     ]);
 
     const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const nextVol = Number(e.target.value);
+      if (nextVol > 0) {
+        lastNonZeroVolumeRef.current = nextVol;
+      }
       setVolume(nextVol);
       const nextMuted = nextVol === 0;
       if (nextVol > 0 && isMuted) {
@@ -245,10 +275,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
         setIsMuted(true);
       }
       if (nextVol > 0 && needsTapToUnlock && shouldPlay) {
-        const engine = getOrCreateEngine();
-        void engine.start(nextVol / 100, false).then((started) => {
-          if (isMountedRef.current) setNeedsTapToUnlock(!started);
-        });
+        startFromGesture(nextVol);
       } else {
         engineRef.current?.setVolume(nextVol / 100, nextMuted);
       }
@@ -273,8 +300,8 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
             : 'bg-[var(--surface-subtle)] px-3 py-2'
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-[205px] flex-1 items-center gap-2.5">
             <button
               type="button"
               onClick={handleToggleMusic}
@@ -312,7 +339,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
                   <span
                     aria-hidden="true"
                     className={`h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--bio-mint)] ${
-                      a11y.reduceMotion ? '' : 'motion-safe:animate-pulse'
+                      a11y.reduceMotion ? '' : 'animate-pulse'
                     }`}
                   />
                 )}
@@ -323,7 +350,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={handleToggleMute}
@@ -359,7 +386,7 @@ const SoothingRelaxationAudio: React.FC<SoothingRelaxationAudioProps> = React.me
                   touchAction: 'manipulation',
                   WebkitTapHighlightColor: 'transparent',
                 }}
-                className="h-2 w-16 cursor-pointer accent-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:w-20"
+                className="h-2 w-20 cursor-pointer accent-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
           </div>
@@ -389,17 +416,35 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
   useDragToScroll(bodyRef, { axis: 'y' });
 
   const [stepIdx, setStepIdx] = useState(0);
-  const [sessionCuesUnmuted, setSessionCuesUnmuted] = useState(false);
+  const [sessionMusicUnmuted, setSessionMusicUnmuted] = useState(false);
+  const [sessionVoiceUnmuted, setSessionVoiceUnmuted] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
   const current = protocols[stepIdx] ?? protocols[0];
-  const totalSeconds = Math.max(30, current.durationMin * 60);
+  const hasProtocol = Boolean(current);
+  const safeCurrent: ResetProtocol = current ?? {
+    id: 'breathing',
+    title: 'Somatic Reset',
+    shortTitle: 'Reset',
+    targetState: 'Steady',
+    durationMin: 1,
+    durationLabel: '1 min',
+    type: 'breathing',
+    steps: [],
+  };
+  const totalSeconds = Math.max(30, safeCurrent.durationMin * 60);
   const effectiveReduceMotion = a11y.reduceMotion || settings.reduceMotion;
-  const effectiveQuiet = a11y.quietCues && !sessionCuesUnmuted;
-  const effectiveVoiceOn = voiceEnabled && !effectiveQuiet;
+  const effectiveQuietMusic = a11y.quietCues && !sessionMusicUnmuted;
+  const effectiveVoiceOn = voiceEnabled && (!a11y.quietCues || sessionVoiceUnmuted);
+
+  useEffect(() => {
+    if (!hasProtocol) {
+      onClose();
+    }
+  }, [hasProtocol, onClose]);
 
   // Drift-free elapsed second tracking
-  const [isRunning, setIsRunning] = useState(current.type !== 'gratitude');
+  const [isRunning, setIsRunning] = useState(safeCurrent.type !== 'gratitude');
   const [elapsedSec, setElapsedSec] = useState(0);
   const [checkedGrounding, setCheckedGrounding] = useState<number[]>([]);
   const [gratitudeNote, setGratitudeNote] = useState('');
@@ -424,8 +469,8 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     setGratitudeError('');
     setGratitudeSaved(false);
     setVoiceNotice('');
-    setIsRunning(current.type !== 'gratitude');
-  }, [current]);
+    setIsRunning(safeCurrent.type !== 'gratitude');
+  }, [safeCurrent.id, safeCurrent.type, stepIdx]);
 
   useEffect(() => {
     return () => {
@@ -436,7 +481,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
 
   // Drift-free single interval (computes from monotonic wall clock delta)
   useEffect(() => {
-    if (!isRunning || current.type === 'gratitude') return;
+    if (!hasProtocol || !isRunning || safeCurrent.type === 'gratitude') return;
     startTimestampRef.current = Date.now();
     let completedInEffect = false;
 
@@ -462,21 +507,21 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
       }
       window.clearInterval(interval);
     };
-  }, [isRunning, current.type, totalSeconds]);
+  }, [hasProtocol, isRunning, safeCurrent.type, totalSeconds]);
 
   const secondsLeft = Math.max(0, totalSeconds - elapsedSec);
   const mins = Math.floor(secondsLeft / 60);
   const secs = String(secondsLeft % 60).padStart(2, '0');
   const isLast = stepIdx >= protocols.length - 1;
 
-  const isBreathingMode = current.type === 'breathing' || current.type === 'panic';
+  const isBreathingMode = safeCurrent.type === 'breathing' || safeCurrent.type === 'panic';
   const { phase: breathPhase, remainingInPhase: phaseSec } = useMemo(
-    () => (current.type === 'panic' ? get446State(elapsedSec) : get478State(elapsedSec)),
-    [current.type, elapsedSec]
+    () => (safeCurrent.type === 'panic' ? get446State(elapsedSec) : get478State(elapsedSec)),
+    [safeCurrent.type, elapsedSec]
   );
 
   const phaseTotalSec =
-    current.type === 'panic'
+    safeCurrent.type === 'panic'
       ? breathPhase === 'Inhale'
         ? 4
         : breathPhase === 'Hold'
@@ -496,6 +541,13 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
     Math.max(0, Math.round((elapsedSec / totalSeconds) * 100))
   );
 
+  const activeSequenceStepIdx = useMemo(() => {
+    if (safeCurrent.steps.length === 0) return -1;
+    if (secondsLeft === 0) return safeCurrent.steps.length - 1;
+    const stepWindow = Math.max(1, totalSeconds / safeCurrent.steps.length);
+    return Math.min(safeCurrent.steps.length - 1, Math.floor(elapsedSec / stepWindow));
+  }, [elapsedSec, safeCurrent.steps.length, secondsLeft, totalSeconds]);
+
   const breathingVisualCaption =
     secondsLeft === 0
       ? 'Breathing exercise complete. Notice how your body feels.'
@@ -513,62 +565,69 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
       ? breathPhase === 'Inhale'
         ? 'Inhale gently for 4 seconds'
         : breathPhase === 'Hold'
-          ? current.type === 'panic'
+          ? safeCurrent.type === 'panic'
             ? 'Hold gently for 4 seconds'
             : 'Hold breath for 7 seconds'
-          : current.type === 'panic'
+          : safeCurrent.type === 'panic'
             ? 'Exhale slowly for 6 seconds'
             : 'Exhale slowly for 8 seconds'
       : '';
 
   // Calm, gentle woman's voiceover for breathing phase cues & somatic exercise guidance
   const protocolSpokenCue = useMemo(() => {
-    if (current.type === 'gratitude') return '';
+    if (!hasProtocol || safeCurrent.type === 'gratitude') return '';
     if (isBreathingMode) {
       if (secondsLeft === 0) return 'Exercise complete. Notice how your body feels.';
       if (breathPhase === 'Inhale') return 'Inhale gently through your nose.';
       if (breathPhase === 'Hold') return 'Hold softly without tension.';
       return 'Exhale slowly and let your shoulders drop.';
     }
-    if (current.type === 'grounding') {
-      const nextStepIdx = current.steps.findIndex((_, idx) => !checkedGrounding.includes(idx));
+    if (safeCurrent.type === 'grounding') {
+      const nextStepIdx = safeCurrent.steps.findIndex((_, idx) => !checkedGrounding.includes(idx));
       if (nextStepIdx === -1) {
         return 'All five grounding steps are complete. Take one slow breath.';
       }
-      return current.steps[nextStepIdx];
+      if (secondsLeft === 0) {
+        return 'Exercise complete. Notice how your body feels.';
+      }
+      return safeCurrent.steps[nextStepIdx];
     }
-    if (current.steps.length > 0) {
-      const stepWindow = Math.max(15, Math.floor(totalSeconds / current.steps.length));
-      const activeIdx = Math.min(current.steps.length - 1, Math.floor(elapsedSec / stepWindow));
-      return current.steps[activeIdx];
+    if (secondsLeft === 0) {
+      return 'Exercise complete. Notice how your body feels.';
+    }
+    if (safeCurrent.steps.length > 0 && activeSequenceStepIdx >= 0) {
+      return safeCurrent.steps[activeSequenceStepIdx];
     }
     return '';
   }, [
+    activeSequenceStepIdx,
     breathPhase,
     checkedGrounding,
-    current.steps,
-    current.type,
-    elapsedSec,
+    hasProtocol,
     isBreathingMode,
+    safeCurrent.steps,
+    safeCurrent.type,
     secondsLeft,
-    totalSeconds,
   ]);
 
   // Pre-warm breathing phase clips when voice guidance is turned on
   useEffect(() => {
-    if (!effectiveVoiceOn || !isBreathingMode) return;
+    if (!hasProtocol || !effectiveVoiceOn || !isBreathingMode) return;
     prefetchCalmFemaleVoice('Inhale gently through your nose.');
     prefetchCalmFemaleVoice('Hold softly without tension.');
     prefetchCalmFemaleVoice('Exhale slowly and let your shoulders drop.');
-  }, [effectiveVoiceOn, isBreathingMode]);
+  }, [hasProtocol, effectiveVoiceOn, isBreathingMode]);
 
-  const handleUnmuteProtocolSession = useCallback(() => {
-    setSessionCuesUnmuted(true);
+  const handleUnmuteMusicSession = useCallback(() => {
+    setSessionMusicUnmuted(true);
   }, []);
 
-  const isCompletedBreathingCue = isBreathingMode && secondsLeft === 0;
+  const isCompletedCue =
+    safeCurrent.type !== 'gratitude' &&
+    (secondsLeft === 0 ||
+      (safeCurrent.type === 'grounding' && checkedGrounding.length >= safeCurrent.steps.length));
   useEffect(() => {
-    if (!effectiveVoiceOn || (!isRunning && !isCompletedBreathingCue) || !protocolSpokenCue) {
+    if (!hasProtocol || !effectiveVoiceOn || (!isRunning && !isCompletedCue) || !protocolSpokenCue) {
       stopCalmVoice();
       return;
     }
@@ -578,7 +637,11 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
         setVoiceEnabled(false);
       },
     });
-  }, [effectiveVoiceOn, isRunning, isCompletedBreathingCue, protocolSpokenCue]);
+  }, [hasProtocol, effectiveVoiceOn, isRunning, isCompletedCue, protocolSpokenCue]);
+
+  if (!hasProtocol) {
+    return null;
+  }
 
   const handleResetTimer = () => {
     accumulatedMsRef.current = 0;
@@ -641,6 +704,8 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
           ? 1.18
           : 0.86;
 
+  const anySessionUnmuted = sessionMusicUnmuted || (voiceEnabled && sessionVoiceUnmuted);
+
   return (
     <div
       style={{ zIndex: 'var(--z-modal)', backgroundColor: 'var(--scrim-bg)' }}
@@ -662,20 +727,20 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
             <p className="text-xs font-medium text-[var(--ink-muted)] tabular-nums">
               {titleOverride
                 ? `${titleOverride} · Step ${stepIdx + 1} of ${protocols.length}`
-                : `${current.targetState} · ${current.durationLabel}`}
+                : `${safeCurrent.targetState} · ${safeCurrent.durationLabel}`}
             </p>
             <h2 id="protocol-player-title" className="mt-1 text-lg font-semibold">
-              {current.title}
+              {safeCurrent.title}
             </h2>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {current.type !== 'gratitude' && (
+            {safeCurrent.type !== 'gratitude' && (
               <button
                 type="button"
                 onClick={() => {
                   setVoiceNotice('');
-                  if (a11y.quietCues && !sessionCuesUnmuted) {
-                    setSessionCuesUnmuted(true);
+                  if (a11y.quietCues && !sessionVoiceUnmuted) {
+                    setSessionVoiceUnmuted(true);
                     setVoiceEnabled(true);
                   } else {
                     setVoiceEnabled((v) => !v);
@@ -715,29 +780,33 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
           {a11y.quietCues && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-xs">
               <div className="flex items-center gap-2 font-medium text-[var(--ink-secondary)]">
-                {effectiveQuiet ? (
-                  <VolumeX className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                ) : (
+                {anySessionUnmuted ? (
                   <Volume2 className="h-4 w-4 shrink-0 text-[var(--bio-mint)]" />
+                ) : (
+                  <VolumeX className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                 )}
                 <span>
-                  {effectiveQuiet
-                    ? 'Quiet Visual-Only Cues · Sound & haptics muted'
-                    : 'Session cues unmuted for this exercise'}
+                  {anySessionUnmuted
+                    ? 'Session cues unmuted for this exercise'
+                    : 'Quiet Visual-Only Cues · Sound & haptics muted'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  setSessionCuesUnmuted((u) => {
-                    const next = !u;
-                    if (!next) setVoiceEnabled(false);
-                    return next;
-                  });
+                  if (anySessionUnmuted) {
+                    setSessionMusicUnmuted(false);
+                    setSessionVoiceUnmuted(false);
+                    setVoiceEnabled(false);
+                    stopCalmVoice();
+                  } else {
+                    setSessionMusicUnmuted(true);
+                    setSessionVoiceUnmuted(true);
+                  }
                 }}
                 className="min-h-[44px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--surface-hover)]"
               >
-                {effectiveQuiet ? 'Unmute for this session' : 'Return to quiet mode'}
+                {anySessionUnmuted ? 'Return to quiet mode' : 'Unmute for this session'}
               </button>
             </div>
           )}
@@ -750,9 +819,9 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
 
           {/* Local Procedural Ambient Audio — Warm Piano & Pad */}
           <SoothingRelaxationAudio
-            sessionRunning={current.type === 'gratitude' ? true : isRunning}
-            mutedByQuietMode={effectiveQuiet}
-            onRequestUnmuteSession={handleUnmuteProtocolSession}
+            sessionRunning={safeCurrent.type === 'gratitude' ? true : isRunning}
+            mutedByQuietMode={effectiveQuietMusic}
+            onRequestUnmuteSession={handleUnmuteMusicSession}
             variant="modal"
           />
 
@@ -804,12 +873,12 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                     className="grid grid-cols-3 gap-2"
                     role="group"
                     aria-label={
-                      current.type === 'panic'
+                      safeCurrent.type === 'panic'
                         ? '4-4-6 breathing cadence phases'
                         : '4-7-8 breathing cadence phases'
                     }
                   >
-                    {(current.type === 'panic'
+                    {(safeCurrent.type === 'panic'
                       ? ([
                           { id: 'Inhale', dur: '4s' },
                           { id: 'Hold', dur: '4s' },
@@ -868,18 +937,18 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
               )}
 
               {/* Large Visual Caption for Quiet Mode & Easy Glancing */}
-              <p className="wb-prose mt-4 text-sm font-semibold text-[var(--ink-primary)]">
+              <p className="mx-auto mt-4 max-w-sm text-center text-sm font-semibold text-[var(--ink-primary)]">
                 {breathingVisualCaption}
               </p>
-              <p className="wb-prose mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                {current.type === 'panic'
+              <p className="mx-auto mt-1.5 max-w-sm text-center text-xs leading-relaxed text-[var(--ink-secondary)]">
+                {safeCurrent.type === 'panic'
                   ? '4s gentle nasal inhale · 4s steady hold · 6s slow exhale through pursed lips.'
                   : '4s gentle nasal inhale · 7s quiet hold · 8s slow exhale through pursed lips.'}
               </p>
             </div>
           )}
 
-          {current.type === 'grounding' && (
+          {safeCurrent.type === 'grounding' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] tabular-nums">
                 <span>
@@ -888,7 +957,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                     : '5-4-3-2-1 Sensory Orientation'}
                 </span>
                 <span className="font-mono-tabular font-semibold text-[var(--ink-primary)]">
-                  {checkedGrounding.length}/{current.steps.length} · {mins}:{secs}
+                  {checkedGrounding.length}/{safeCurrent.steps.length} · {mins}:{secs}
                 </span>
               </div>
               {effectiveReduceMotion && (
@@ -897,7 +966,7 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                   role="progressbar"
                   aria-label="Grounding steps completed"
                   aria-valuenow={Math.round(
-                    (checkedGrounding.length / Math.max(1, current.steps.length)) * 100
+                    (checkedGrounding.length / Math.max(1, safeCurrent.steps.length)) * 100
                   )}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -906,14 +975,14 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
                     className="h-full w-full origin-left rounded-full"
                     style={{
                       transform: `scaleX(${
-                        checkedGrounding.length / Math.max(1, current.steps.length)
+                        checkedGrounding.length / Math.max(1, safeCurrent.steps.length)
                       })`,
                       backgroundColor: 'var(--q-green-solid)',
                     }}
                   />
                 </div>
               )}
-              {current.steps.map((stepText, idx) => {
+              {safeCurrent.steps.map((stepText, idx) => {
                 const done = checkedGrounding.includes(idx);
                 return (
                   <button
@@ -955,56 +1024,69 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
             </div>
           )}
 
-          {(current.type === 'stretch' || current.type === 'savoring') && (
+          {(safeCurrent.type === 'stretch' || safeCurrent.type === 'savoring') && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between rounded-2xl bg-[var(--surface-subtle)] p-4">
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--surface-subtle)] p-4">
                 <div>
                   <p className="text-xs text-[var(--ink-muted)]">Session Timer</p>
-                  <p className="mt-0.5 font-mono-tabular text-3xl font-bold">
-                    {mins}:{secs}
+                  <p className="mt-0.5 font-mono-tabular text-3xl font-bold text-[var(--ink-primary)]">
+                    {secondsLeft === 0 ? 'Done' : `${mins}:${secs}`}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleTimer}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl"
-                    style={{
-                      backgroundColor: 'var(--accent-primary)',
-                      color: 'var(--accent-primary-ink)',
-                    }}
-                    aria-label={isRunning ? 'Pause timer' : secondsLeft === 0 ? 'Restart timer' : 'Resume timer'}
-                  >
-                    {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResetTimer}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--ink-secondary)]"
-                    aria-label="Reset timer"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                  </button>
-                </div>
+                <span
+                  className="rounded-lg border px-2.5 py-1 text-xs font-semibold"
+                  style={{
+                    backgroundColor:
+                      secondsLeft === 0
+                        ? 'var(--q-green-bg)'
+                        : isRunning
+                          ? 'var(--accent-soft)'
+                          : 'var(--surface-card)',
+                    borderColor:
+                      secondsLeft === 0
+                        ? 'var(--q-green-border)'
+                        : 'var(--border-hairline)',
+                    color:
+                      secondsLeft === 0
+                        ? 'var(--q-green-fg)'
+                        : isRunning
+                          ? 'var(--accent-primary)'
+                          : 'var(--ink-muted)',
+                  }}
+                >
+                  {secondsLeft === 0 ? 'Complete' : isRunning ? 'Active' : 'Paused'}
+                </span>
               </div>
 
               <ol className="space-y-2">
-                {current.steps.map((s, idx) => (
-                  <li
-                    key={idx}
-                    className="flex items-start gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3 text-xs leading-relaxed text-[var(--ink-secondary)]"
-                  >
-                    <span className="font-mono-tabular font-semibold text-[var(--accent-primary)]">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <span>{s}</span>
-                  </li>
-                ))}
+                {safeCurrent.steps.map((s, idx) => {
+                  const isActiveStep = secondsLeft > 0 && idx === activeSequenceStepIdx;
+                  return (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors"
+                      style={{
+                        backgroundColor: isActiveStep
+                          ? 'var(--accent-soft)'
+                          : 'var(--surface-card)',
+                        borderColor: isActiveStep
+                          ? 'var(--accent-primary)'
+                          : 'var(--border-hairline)',
+                        color: isActiveStep ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                      }}
+                    >
+                      <span className="font-mono-tabular font-semibold text-[var(--accent-primary)]">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span>{s}</span>
+                    </li>
+                  );
+                })}
               </ol>
             </div>
           )}
 
-          {current.type === 'gratitude' && (
+          {safeCurrent.type === 'gratitude' && (
             <form onSubmit={handleGratitudeSubmit} className="space-y-3" noValidate>
               <label htmlFor="gratitude-textarea" className="block text-xs leading-relaxed text-[var(--ink-secondary)]">
                 Capture one concrete moment, person, or steady anchor from today. Saving adds
@@ -1051,8 +1133,8 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
           )}
         </div>
 
-        {/* Pinned Footer Controls: Pause/Resume, Reset, Skip (in multi-step), Complete/Next */}
-        {current.type !== 'gratitude' && (
+        {/* Pinned Footer Controls: Pause/Resume, Reset, Skip (in multi-step), Finish/Next */}
+        {safeCurrent.type !== 'gratitude' && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:px-6">
             <div className="flex items-center gap-2">
               <button
@@ -1095,9 +1177,11 @@ export const ProtocolPlayerModal: React.FC<ProtocolPlayerProps> = ({
               >
                 <span>
                   {isLast
-                    ? a11y.plainLanguage
-                      ? 'Finish Exercise'
-                      : 'Complete Reset'
+                    ? titleOverride
+                      ? 'Finish Routine'
+                      : a11y.plainLanguage
+                        ? 'Finish Exercise'
+                        : 'Finish Reset'
                     : 'Next Step'}
                 </span>
                 <ChevronRight className="h-4 w-4" />
@@ -1144,8 +1228,8 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
     onClose();
   }, [onClose, stopSpeech]);
 
-  const handleUnmuteSession = useCallback(() => {
-    setSessionVoiceOverride(true);
+  const handleUnmuteMusicSession = useCallback(() => {
+    setSessionMusicUnmuted(true);
   }, []);
 
   useFocusTrap(overlayRef, handleSafeClose, true);
@@ -1155,11 +1239,14 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [manualPhraseOffset, setManualPhraseOffset] = useState(0);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
-  const [sessionVoiceOverride, setSessionVoiceOverride] = useState(false);
+  const [sessionMusicUnmuted, setSessionMusicUnmuted] = useState(false);
+  const [sessionVoiceUnmuted, setSessionVoiceUnmuted] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
 
   const effectiveReduceMotion = a11y.reduceMotion || settings.reduceMotion;
-  const effectiveVoiceOn = voiceEnabled && (!a11y.quietCues || sessionVoiceOverride);
+  const effectiveVoiceOn = voiceEnabled && (!a11y.quietCues || sessionVoiceUnmuted);
+  const effectiveQuietMusic = a11y.quietCues && !sessionMusicUnmuted;
+  const anySessionUnmuted = sessionMusicUnmuted || (voiceEnabled && sessionVoiceUnmuted);
 
   const startRef = useRef<number>(Date.now());
   const accMsRef = useRef<number>(0);
@@ -1194,14 +1281,14 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
 
   useEffect(() => {
     return () => stopSpeech();
-  }, []);
+  }, [stopSpeech]);
 
   // Immediately silence speech if user toggles Quiet Cues ON
   useEffect(() => {
-    if (a11y.quietCues && !sessionVoiceOverride) {
+    if (a11y.quietCues && !sessionVoiceUnmuted) {
       stopSpeech();
     }
-  }, [a11y.quietCues, sessionVoiceOverride]);
+  }, [a11y.quietCues, sessionVoiceUnmuted, stopSpeech]);
 
   useEffect(() => {
     if (!effectiveVoiceOn || !isRunning) {
@@ -1220,7 +1307,7 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
         setVoiceEnabled(false);
       },
     });
-  }, [effectiveVoiceOn, isRunning, phraseIdx]);
+  }, [effectiveVoiceOn, isRunning, phraseIdx, stopSpeech]);
 
   const ringScale =
     effectiveReduceMotion || !isRunning
@@ -1260,14 +1347,15 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
             type="button"
             onClick={() => {
               setVoiceNotice('');
-              if (a11y.quietCues && !sessionVoiceOverride) {
-                setSessionVoiceOverride(true);
+              if (a11y.quietCues && !sessionVoiceUnmuted) {
+                setSessionVoiceUnmuted(true);
                 setVoiceEnabled(true);
               } else {
                 setVoiceEnabled((v) => !v);
               }
             }}
             aria-pressed={effectiveVoiceOn}
+            aria-label={effectiveVoiceOn ? 'Turn voice guide off' : 'Turn gentle voice guide on'}
             className="liquid-glass inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
           >
             {effectiveVoiceOn ? (
@@ -1275,13 +1363,7 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
             ) : (
               <VolumeX className="h-4 w-4 text-[var(--ink-muted)]" />
             )}
-            <span>
-              {effectiveVoiceOn
-                ? 'Voice On'
-                : a11y.quietCues
-                  ? 'Unmute for Session'
-                  : 'Enable Voice'}
-            </span>
+            <span>{effectiveVoiceOn ? 'Voice On' : 'Voice'}</span>
           </button>
           <button
             type="button"
@@ -1301,20 +1383,37 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
 
       {/* Center Somatic Breathing Visual (dead-center across aspect ratios) */}
       <div className="mx-auto my-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-6 text-center">
-        {a11y.quietCues && !effectiveVoiceOn && (
+        {a11y.quietCues && (
           <div className="mb-5 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-4 py-2.5 text-xs text-[var(--ink-secondary)]">
-            <VolumeX className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            <span>Quiet Cues Active · Visual-Only Mode</span>
+            {anySessionUnmuted ? (
+              <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--bio-mint)]" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            )}
+            <span>
+              {anySessionUnmuted
+                ? 'Session audio unmuted for this sanctuary'
+                : 'Quiet Cues Active · Visual-Only Mode'}
+            </span>
             <button
               type="button"
               data-no-drag-scroll="true"
               onClick={() => {
-                setSessionVoiceOverride(true);
-                setVoiceEnabled(true);
+                setVoiceNotice('');
+                if (anySessionUnmuted) {
+                  setSessionMusicUnmuted(false);
+                  setSessionVoiceUnmuted(false);
+                  setVoiceEnabled(false);
+                  stopSpeech();
+                } else {
+                  setSessionMusicUnmuted(true);
+                  setSessionVoiceUnmuted(true);
+                  setVoiceEnabled(true);
+                }
               }}
               className="inline-flex min-h-[44px] items-center rounded-lg px-2 font-semibold text-[var(--accent-primary)] underline underline-offset-2"
             >
-              Unmute voice for this session
+              {anySessionUnmuted ? 'Return to quiet mode' : 'Unmute for this session'}
             </button>
           </div>
         )}
@@ -1405,7 +1504,7 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
 
         <p
           aria-live="polite"
-          className="wb-prose mt-8 text-lg font-medium leading-relaxed text-[var(--ink-primary)]"
+          className="mx-auto mt-8 max-w-md text-center text-lg font-medium leading-relaxed text-[var(--ink-primary)]"
           style={{ textWrap: 'balance' }}
         >
           {ANCHOR_PHRASES[phraseIdx]}
@@ -1421,8 +1520,8 @@ export const VoicePanicAnchorOverlay: React.FC<PanicAnchorProps> = ({
         <div className="mt-6 w-full max-w-md">
           <SoothingRelaxationAudio
             sessionRunning={isRunning}
-            mutedByQuietMode={a11y.quietCues && !sessionVoiceOverride}
-            onRequestUnmuteSession={handleUnmuteSession}
+            mutedByQuietMode={effectiveQuietMusic}
+            onRequestUnmuteSession={handleUnmuteMusicSession}
             variant="sanctuary"
           />
         </div>

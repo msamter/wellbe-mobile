@@ -31,7 +31,7 @@ import {
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { CompactEmotionMatrix, getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { cancelActiveDragScroll, useDragToScroll } from '../hooks/useDragToScroll';
-import { safePrefersReducedMotion } from '../utils/browser';
+import { useEffectiveReduceMotion } from '../context/AccessibilityContext';
 import {
   ExpressiveButton,
   ExpressiveChip,
@@ -66,7 +66,7 @@ const TODAY_RESET_DECK = RESET_PROTOCOLS.filter(
 );
 
 const LONG_PRESS_DURATION_MS = 480;
-const LONG_PRESS_MOVE_LIMIT_PX = 8;
+const LONG_PRESS_MOVE_LIMIT_PX = 6;
 const AUTO_REVERT_MS = 5000;
 
 const LIVE_DATE_FMT = new Intl.DateTimeFormat('en-US', {
@@ -248,11 +248,27 @@ const QuickResetDeckCarousel: React.FC<QuickResetDeckCarouselProps> = React.memo
       <div
         ref={deckContainerRef}
         onTouchStart={(e) => {
+          if (e.touches.length !== 1) {
+            touchStartRef.current = null;
+            return;
+          }
+          if ((e.target as HTMLElement | null)?.closest('button, a, [data-no-drag-scroll="true"]')) {
+            touchStartRef.current = null;
+            return;
+          }
           const t = e.touches[0];
           touchStartRef.current = { x: t.clientX, y: t.clientY };
         }}
+        onTouchMove={(e) => {
+          if (e.touches.length !== 1) {
+            touchStartRef.current = null;
+          }
+        }}
+        onTouchCancel={() => {
+          touchStartRef.current = null;
+        }}
         onTouchEnd={(e) => {
-          if (!touchStartRef.current) return;
+          if (!touchStartRef.current || e.changedTouches.length === 0) return;
           const t = e.changedTouches[0];
           const dx = t.clientX - touchStartRef.current.x;
           const dy = t.clientY - touchStartRef.current.y;
@@ -523,19 +539,32 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
       draftNoteRef.current = '';
     }, [entryId, draftTagsRef, draftNoteRef]);
 
+    const pointerDownInsideRef = useRef(false);
+    const pointerResetTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (pointerResetTimerRef.current !== null) {
+          window.clearTimeout(pointerResetTimerRef.current);
+        }
+      };
+    }, []);
+
     const handleToggleTag = (tag: ContextTag) => {
-      setDraftTags((prev) => {
-        const next = prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag];
-        draftTagsRef.current = next;
-        return next;
-      });
-      // Reset the 10-second countdown on every tag tap (stays paused if note input is focused)
+      const prev = draftTagsRef.current;
+      const next = prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag];
+      draftTagsRef.current = next;
+      setDraftTags(next);
+      setSavedFeedback(false);
+      // Reset the countdown on every tag tap (stays paused if note input is focused)
       onCardActivity();
     };
 
     const handleSave = () => {
+      const trimmedNote = draftNoteRef.current.trim();
+      if (draftTagsRef.current.length === 0 && trimmedNote.length === 0) return;
       setSavedFeedback(true);
-      onSaveDetails(draftTagsRef.current, draftNoteRef.current.trim());
+      onSaveDetails(draftTagsRef.current, trimmedNote);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -553,9 +582,22 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
         aria-label={`Optional context for logged ${emotionLabel} check-in`}
         data-no-drag-scroll="true"
         onKeyDown={handleKeyDown}
+        onPointerDownCapture={() => {
+          pointerDownInsideRef.current = true;
+          if (pointerResetTimerRef.current !== null) {
+            window.clearTimeout(pointerResetTimerRef.current);
+          }
+          pointerResetTimerRef.current = window.setTimeout(() => {
+            pointerDownInsideRef.current = false;
+            pointerResetTimerRef.current = null;
+          }, 260);
+        }}
         onBlurCapture={(e) => {
           // Resume a fresh 5-second countdown once focus exits the Attach card completely
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          if (
+            !pointerDownInsideRef.current &&
+            !e.currentTarget.contains(e.relatedTarget as Node | null)
+          ) {
             onNoteFocusChange(false);
           }
         }}
@@ -630,6 +672,7 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
               const val = e.target.value;
               draftNoteRef.current = val;
               setDraftNote(val);
+              setSavedFeedback(false);
               onNoteFocusChange(true);
             }}
             onKeyDown={(e) => {
@@ -644,6 +687,7 @@ const AttachToEntryCard: React.FC<AttachToEntryCardProps> = React.memo(
           <ExpressiveButton
             variant="filled"
             size="md"
+            disabled={savedFeedback || (draftTags.length === 0 && draftNote.trim().length === 0)}
             onPointerDown={onSaveStart}
             onClick={handleSave}
           >
@@ -675,6 +719,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     const [justLogged, setJustLogged] = useState<MoodEntry | null>(null);
     const justLoggedIdRef = useRef<string | null>(null);
     justLoggedIdRef.current = justLogged?.id ?? null;
+    const effectiveReduceMotion = useEffectiveReduceMotion();
     const draftTagsRef = useRef<ContextTag[]>([]);
     const draftNoteRef = useRef<string>('');
 
@@ -743,6 +788,11 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     useEffect(() => {
       if (!isActive) {
         clearLongPressTimer();
+        suppressNextClickRef.current = false;
+        if (suppressResetTimerRef.current !== null) {
+          window.clearTimeout(suppressResetTimerRef.current);
+          suppressResetTimerRef.current = null;
+        }
         clearAutoRevertTimer();
         if (saveTimerRef.current !== null) {
           window.clearTimeout(saveTimerRef.current);
@@ -751,7 +801,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         if (glowTimerRef.current !== null) {
           window.clearTimeout(glowTimerRef.current);
           glowTimerRef.current = null;
-          setGlowPhase('idle');
+          setGlowPhase((prev) => (prev === 'idle' ? prev : 'idle'));
         }
         if (bounceRafRef.current !== null) {
           window.cancelAnimationFrame(bounceRafRef.current);
@@ -800,10 +850,22 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
 
     const scheduleAutoRevert = useCallback(() => {
       clearAutoRevertTimer();
-      if (isInteractingAttachRef.current) return;
+      if (
+        isInteractingAttachRef.current ||
+        draftTagsRef.current.length > 0 ||
+        draftNoteRef.current.trim().length > 0
+      ) {
+        return;
+      }
       autoRevertTimerRef.current = window.setTimeout(() => {
         autoRevertTimerRef.current = null;
-        if (isInteractingAttachRef.current) return;
+        if (
+          isInteractingAttachRef.current ||
+          draftTagsRef.current.length > 0 ||
+          draftNoteRef.current.trim().length > 0
+        ) {
+          return;
+        }
         handleRevertSelectionAndCard(false);
       }, AUTO_REVERT_MS);
     }, [clearAutoRevertTimer, handleRevertSelectionAndCard]);
@@ -822,7 +884,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     }, []);
 
     // Tap-away dismissal when a tile is selected and user taps outside Quick Check-In
-    // (ignores taps on floating Toast banner and preserves active note entry if user has typed text)
+    // (ignores taps on floating Toast banner and preserves active tag/note drafts)
     useEffect(() => {
       if (selectedEmotionIds.length === 0) return;
       const handleOutsidePointerDown = (e: PointerEvent) => {
@@ -832,7 +894,9 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         if (typeof target.closest === 'function' && target.closest('[data-toast-host="true"]')) {
           return;
         }
-        if (isInteractingAttachRef.current && draftNoteRef.current.trim().length > 0) return;
+        if (draftTagsRef.current.length > 0 || draftNoteRef.current.trim().length > 0) {
+          return;
+        }
         handleRevertSelectionAndCard(false);
       };
       document.addEventListener('pointerdown', handleOutsidePointerDown, true);
@@ -880,18 +944,18 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         settleTimerRef.current = null;
       }
       if (!isInspectExpanded) {
-        setIsInspectSettled(false);
+        setIsInspectSettled((prev) => (prev ? false : prev));
         return;
       }
-      if (settings.reduceMotion) {
-        setIsInspectSettled(true);
+      if (effectiveReduceMotion) {
+        setIsInspectSettled((prev) => (prev ? prev : true));
         return;
       }
       settleTimerRef.current = window.setTimeout(() => {
-        setIsInspectSettled(true);
+        setIsInspectSettled((prev) => (prev ? prev : true));
         settleTimerRef.current = null;
       }, 250);
-    }, [isInspectExpanded, settings.reduceMotion]);
+    }, [isInspectExpanded, effectiveReduceMotion]);
 
     // Trigger single finite 8-second ambient pulse ONLY upon visible emotion change (never while tab is hidden or on inspect toggle)
     useEffect(() => {
@@ -903,18 +967,18 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         glowTimerRef.current = null;
       }
 
-      if (!activeEmotionSignature || settings.reduceMotion || !isActive) {
-        setGlowPhase('idle');
+      if (!activeEmotionSignature || effectiveReduceMotion || !isActive) {
+        setGlowPhase((prev) => (prev === 'idle' ? prev : 'idle'));
         return;
       }
 
       setGlowBurstId((n) => n + 1);
       setGlowPhase((prev) => (prev === 'a' ? 'b' : 'a'));
       glowTimerRef.current = window.setTimeout(() => {
-        setGlowPhase('idle');
+        setGlowPhase((prev) => (prev === 'idle' ? prev : 'idle'));
         glowTimerRef.current = null;
       }, 8000);
-    }, [activeEmotionSignature, settings.reduceMotion, isActive]);
+    }, [activeEmotionSignature, effectiveReduceMotion, isActive]);
 
     const syncBreathingAttr = useCallback(() => {
       const textEl = latestTextRef.current;
@@ -922,12 +986,11 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
       const shouldBreathe =
         Boolean(latestEntry) &&
         isActive &&
-        !settings.reduceMotion &&
-        !safePrefersReducedMotion() &&
+        !effectiveReduceMotion &&
         !document.hidden &&
         bouncePhaseRef.current === 'idle';
       textEl.setAttribute('data-breathing', shouldBreathe ? 'active' : 'paused');
-    }, [latestEntry, isActive, settings.reduceMotion]);
+    }, [latestEntry, isActive, effectiveReduceMotion]);
 
     const stopLabelBounce = useCallback(() => {
       if (bounceRafRef.current !== null) {
@@ -946,15 +1009,15 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     // Pause idle GPU breathing loop whenever the browser tab is hidden or Today is inactive
     useEffect(() => {
       syncBreathingAttr();
-      if (!isActive || settings.reduceMotion || !latestEntry) return;
+      if (!isActive || effectiveReduceMotion || !latestEntry) return;
       const handleVisibility = () => syncBreathingAttr();
       document.addEventListener('visibilitychange', handleVisibility);
       return () => document.removeEventListener('visibilitychange', handleVisibility);
-    }, [isActive, settings.reduceMotion, latestEntry, syncBreathingAttr]);
+    }, [isActive, effectiveReduceMotion, latestEntry, syncBreathingAttr]);
 
     // Immediately halt active glow & bounce if Reduce Motion is toggled on mid-animation
     useEffect(() => {
-      if (settings.reduceMotion) {
+      if (effectiveReduceMotion) {
         if (glowPhase !== 'idle') {
           if (glowTimerRef.current !== null) {
             window.clearTimeout(glowTimerRef.current);
@@ -966,7 +1029,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           stopLabelBounce();
         }
       }
-    }, [settings.reduceMotion, glowPhase, stopLabelBounce]);
+    }, [effectiveReduceMotion, glowPhase, stopLabelBounce]);
 
     // Trigger clamped bounce-and-settle typography via direct rAF DOM writes (zero forced layout
     // inside the tap frame and zero extra React re-renders)
@@ -983,12 +1046,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         labelBounceTimerRef.current = null;
       }
 
-      if (
-        !isActive ||
-        !activeEmotionSignature ||
-        settings.reduceMotion ||
-        safePrefersReducedMotion()
-      ) {
+      if (!isActive || !activeEmotionSignature || effectiveReduceMotion) {
         stopLabelBounce();
         return;
       }
@@ -1008,7 +1066,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         // Measure unscaled layout metrics cleanly inside rAF so peak scale stays clear of edges
         const surfaceW = surfaceEl.clientWidth;
         const boxH = titleBoxEl && titleBoxEl.clientHeight > 0 ? titleBoxEl.clientHeight : 72;
-        const safeW = Math.max(84, surfaceW - 84);
+        const safeW = Math.max(84, surfaceW - 96);
         const safeH = Math.max(36, boxH - 12);
         const textW = Math.max(1, titleEl.offsetWidth);
         const textH = Math.max(1, titleEl.offsetHeight);
@@ -1041,7 +1099,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           bounceRafRef.current = null;
         }
       };
-    }, [activeEmotionSignature, settings.reduceMotion, isActive, stopLabelBounce]);
+    }, [activeEmotionSignature, effectiveReduceMotion, isActive, stopLabelBounce]);
 
     const handleToggleInspect = useCallback(() => {
       if (!latestEntry) return;
@@ -1051,6 +1109,10 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     const handleCardPointerDown = useCallback(
       (e: React.PointerEvent<HTMLElement>) => {
         if (!latestEntry) return;
+        if (!e.isPrimary) {
+          clearLongPressTimer();
+          return;
+        }
         // Mouse primary button only; allow touch/pen
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         // Let the explicit [i] button handle its own click/tap without arming long-press
@@ -1059,6 +1121,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         }
 
         clearLongPressTimer();
+        suppressNextClickRef.current = false;
         suppressContextMenuRef.current = false;
         longPressOriginRef.current = {
           x: e.clientX,
@@ -1106,6 +1169,25 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         if (longPressOriginRef.current?.pointerId === e.pointerId) {
           clearLongPressTimer();
         }
+        if (e.type === 'pointercancel') {
+          suppressNextClickRef.current = false;
+          suppressContextMenuRef.current = false;
+          if (suppressResetTimerRef.current !== null) {
+            window.clearTimeout(suppressResetTimerRef.current);
+            suppressResetTimerRef.current = null;
+          }
+          return;
+        }
+        if (suppressNextClickRef.current) {
+          if (suppressResetTimerRef.current !== null) {
+            window.clearTimeout(suppressResetTimerRef.current);
+          }
+          suppressResetTimerRef.current = window.setTimeout(() => {
+            suppressNextClickRef.current = false;
+            suppressContextMenuRef.current = false;
+            suppressResetTimerRef.current = null;
+          }, 140);
+        }
       },
       [clearLongPressTimer]
     );
@@ -1150,10 +1232,10 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     );
 
     const handleTileTap = useCallback(
-      (emotion: EmotionDef) => {
+      (emotion: EmotionDef): boolean => {
         const result = onQuickLog(emotion);
         if (result.ignoredDuplicate) {
-          return;
+          return false;
         }
 
         if (saveTimerRef.current !== null) {
@@ -1173,7 +1255,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           draftTagsRef.current = [];
           draftNoteRef.current = '';
           setJustLogged(null);
-          return;
+          return false;
         }
 
         const entry = result.entry;
@@ -1182,7 +1264,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
           draftTagsRef.current = [];
           draftNoteRef.current = '';
           setJustLogged(null);
-          return;
+          return false;
         }
 
         selectedCountRef.current = 1;
@@ -1193,6 +1275,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         }
         setJustLogged(entry);
         scheduleAutoRevert();
+        return true;
       },
       [clearAutoRevertTimer, onQuickLog, onUpdateEntry, scheduleAutoRevert]
     );
@@ -1202,6 +1285,10 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
         isInteractingAttachRef.current = focused;
         if (focused) {
           clearAutoRevertTimer();
+          if (saveTimerRef.current !== null) {
+            window.clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+          }
         } else if (justLoggedIdRef.current !== null && saveTimerRef.current === null) {
           scheduleAutoRevert();
         }
@@ -1210,9 +1297,13 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
     );
 
     const handleAttachCardActivity = useCallback(() => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
       if (isInteractingAttachRef.current) {
         clearAutoRevertTimer();
-      } else if (justLoggedIdRef.current !== null && saveTimerRef.current === null) {
+      } else if (justLoggedIdRef.current !== null) {
         scheduleAutoRevert();
       }
     }, [clearAutoRevertTimer, scheduleAutoRevert]);
@@ -1256,7 +1347,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
               }
             });
           }
-        }, 900);
+        }, 1800);
       },
       [clearAutoRevertTimer, onClearSelection, onUpdateEntry]
     );
@@ -1344,8 +1435,10 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
             <section
               aria-label="Latest logged emotion"
               data-has-emotion={latestEntry ? 'true' : 'false'}
-              data-blended="false"
-              data-glow-phase={settings.reduceMotion ? 'idle' : glowPhase}
+              data-blended={
+                latestEntry?.isBlended && latestEntry?.secondaryEmotionLabel ? 'true' : 'false'
+              }
+              data-glow-phase={effectiveReduceMotion ? 'idle' : glowPhase}
               onPointerDown={handleCardPointerDown}
               onPointerMove={handleCardPointerMove}
               onPointerUp={handleCardPointerEnd}
@@ -1414,7 +1507,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                 {/* Geometrically Centered Prominent Emotion Icon + Title */}
                 <div
                   ref={latestTitleBoxRef}
-                  className="wb-latest-emotion-titlebox-today relative z-10 flex flex-1 items-center justify-center px-8 py-1.5 sm:px-10 sm:py-2"
+                  className="wb-latest-emotion-titlebox-today relative z-10 flex flex-1 items-center justify-center px-11 py-2 sm:px-12 sm:py-2"
                 >
                   <p
                     ref={latestTitleRef}
@@ -1429,7 +1522,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                     className="wb-latest-emotion-label max-w-full gap-2 text-center font-semibold leading-tight tracking-tight sm:gap-2.5"
                     style={
                       {
-                        fontSize: 'clamp(1.6rem, 4.4vw, 2.25rem)',
+                        fontSize: 'clamp(1.375rem, 4.4vw, 2.25rem)',
                         '--wb-latest-peak-scale': '1.16',
                       } as React.CSSProperties
                     }
@@ -1449,11 +1542,6 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                     )}
                     <span
                       ref={latestTextRef}
-                      data-breathing={
-                        latestEntry && isActive && !settings.reduceMotion
-                          ? 'active'
-                          : 'paused'
-                      }
                       className="wb-latest-emotion-text min-w-0 break-words"
                       style={{ textWrap: 'balance' }}
                     >
@@ -1518,7 +1606,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
               aria-labelledby="checkin-matrix-heading"
               className="wb-surface wb-today-checkin-card flex min-w-0 flex-1 flex-col rounded-2xl p-2 sm:p-3.5 lg:p-4"
             >
-              <div className="mb-1.5 flex min-w-0 shrink-0 items-center justify-between gap-2 sm:mb-3">
+              <div className="mb-1.5 flex min-h-[44px] min-w-0 shrink-0 items-center justify-between gap-2 sm:mb-3">
                 <div className="min-w-0 flex-1">
                   <h2
                     ref={checkInHeadingRef}
@@ -1558,7 +1646,7 @@ export const TodayTab: React.FC<TodayTabProps> = React.memo(
                 fitViewport
                 layoutMode="inline"
                 patternAssist={settings.patternAssist}
-                reduceMotion={settings.reduceMotion}
+                reduceMotion={effectiveReduceMotion}
                 glowActive={isGlowActive}
                 glowBurstId={glowBurstId}
                 ariaLabel="16-emotion quick check-in matrix"

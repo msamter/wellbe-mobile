@@ -19,6 +19,7 @@ import { ExpressiveButton, ExpressiveChip } from './ExpressiveControls';
 
 interface RoutinesTabProps {
   isActive?: boolean;
+  todayDateKey?: string;
   routines: ScheduledRoutine[];
   entries?: MoodEntry[];
   latestEntry: MoodEntry | null;
@@ -56,6 +57,7 @@ function resolveContextualMode(entry: MoodEntry | null): ContextualMode {
 export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
   ({
     isActive = true,
+    todayDateKey,
     routines,
     entries = [],
     latestEntry,
@@ -106,7 +108,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
     );
 
     const gratitudeStats = useMemo(() => {
-      const todayKey = toLocalDateKey(new Date());
+      const todayKey = todayDateKey ?? toLocalDateKey(new Date());
       let total = 0;
       let today = 0;
       effectiveEntries.forEach((entry) => {
@@ -116,12 +118,13 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
         }
       });
       return { total, today };
-    }, [effectiveEntries]);
+    }, [effectiveEntries, todayDateKey]);
 
     // Inline Gratitude Capture state directly inside Routines
     const [gratitudeDraft, setGratitudeDraft] = useState('');
     const [gratitudeSaved, setGratitudeSaved] = useState(false);
     const [gratitudeError, setGratitudeError] = useState('');
+    const gratitudeErrorSeqRef = useRef(0);
     const [staggerActive, setStaggerActive] = useState(true);
     const savedTimerRef = useRef<number | null>(null);
 
@@ -162,7 +165,12 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       e.preventDefault();
       const trimmed = gratitudeDraft.trim();
       if (!trimmed) {
-        setGratitudeError('Add a short anchor or quiet win before saving.');
+        gratitudeErrorSeqRef.current += 1;
+        setGratitudeError(
+          `Add a short anchor or quiet win before saving.${
+            gratitudeErrorSeqRef.current % 2 === 0 ? '\u200B' : ''
+          }`
+        );
         document.getElementById('routine-gratitude-input')?.focus();
         return;
       }
@@ -173,6 +181,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
       if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
       savedTimerRef.current = window.setTimeout(() => {
         setGratitudeSaved(false);
+        savedTimerRef.current = null;
       }, 2400);
     };
 
@@ -316,6 +325,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                   size="md"
                   onClick={onLaunchPanicAnchor}
                   leadingIcon={<Volume2 className="h-4 w-4 shrink-0" />}
+                  className="!whitespace-normal text-center leading-snug"
                   style={{
                     backgroundColor: 'var(--q-red-solid)',
                     color: 'var(--q-red-ink)',
@@ -534,7 +544,7 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
 
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h3 className="text-base font-semibold text-[var(--ink-primary)]">
+                          <h3 className="break-words text-base font-semibold text-[var(--ink-primary)] [overflow-wrap:anywhere]">
                             {routine.name}
                           </h3>
                           <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
@@ -713,6 +723,13 @@ export const RoutinesTab: React.FC<RoutinesTabProps> = React.memo(
                     onChange={(e) => {
                       setGratitudeDraft(e.target.value);
                       if (gratitudeError) setGratitudeError('');
+                      if (gratitudeSaved) {
+                        setGratitudeSaved(false);
+                        if (savedTimerRef.current) {
+                          window.clearTimeout(savedTimerRef.current);
+                          savedTimerRef.current = null;
+                        }
+                      }
                     }}
                     aria-invalid={Boolean(gratitudeError)}
                     aria-describedby={gratitudeError ? 'routine-gratitude-error' : undefined}

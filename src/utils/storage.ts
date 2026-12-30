@@ -23,6 +23,24 @@ import {
 const VALID_TAGS = new Set<string>(CONTEXT_TAGS);
 const VALID_WINDOWS = new Set<string>(['morn', 'mid', 'aft', 'eve']);
 const VALID_PROTOCOL_IDS = new Set<string>(RESET_PROTOCOLS.map((p) => p.id));
+const VALID_WEEKDAYS = new Set<string>(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+const VALID_TIME_24H_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MAX_NOTE_LENGTH = 2000;
+const MAX_ROUTINE_NAME_LENGTH = 120;
+const MAX_COACH_MSG_LENGTH = 8000;
+
+function isValidLocalDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d, 12, 0, 0);
+  return (
+    !Number.isNaN(dt.getTime()) &&
+    dt.getFullYear() === y &&
+    dt.getMonth() === m - 1 &&
+    dt.getDate() === d
+  );
+}
 
 export function safeReadStorage<T>(
   key: string,
@@ -82,10 +100,7 @@ export function sanitizeEntries(raw: unknown): MoodEntry[] | null {
       typeof obj.dayWindow === 'string' && VALID_WINDOWS.has(obj.dayWindow)
         ? (obj.dayWindow as DayWindow)
         : getDayWindowFromHour(tsDate.getHours());
-    const dateKey =
-      typeof obj.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.dateKey)
-        ? obj.dateKey
-        : toLocalDateKey(tsDate);
+    const dateKey = isValidLocalDateKey(obj.dateKey) ? obj.dateKey : toLocalDateKey(tsDate);
 
     const secondaryId =
       typeof obj.secondaryEmotionId === 'string'
@@ -121,7 +136,7 @@ export function sanitizeEntries(raw: unknown): MoodEntry[] | null {
       bucket: def.bucket,
       score,
       tags,
-      note: typeof obj.note === 'string' ? obj.note : '',
+      note: typeof obj.note === 'string' ? obj.note.slice(0, MAX_NOTE_LENGTH) : '',
       source: obj.source === 'watch' ? 'watch' : 'app',
       dayWindow,
       ...(secondaryDef
@@ -143,11 +158,11 @@ export function sanitizeEntries(raw: unknown): MoodEntry[] | null {
 
 export function sanitizeBiometrics(raw: unknown): DailyBiometrics[] | null {
   if (!Array.isArray(raw) || raw.length === 0) return null;
-  const cleaned: DailyBiometrics[] = [];
+  const cleanedByDate = new Map<string, DailyBiometrics>();
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    if (typeof obj.dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(obj.dateKey)) continue;
+    if (!isValidLocalDateKey(obj.dateKey)) continue;
 
     const sleepHours =
       typeof obj.sleepHours === 'number' && Number.isFinite(obj.sleepHours)
@@ -201,7 +216,7 @@ export function sanitizeBiometrics(raw: unknown): DailyBiometrics[] | null {
       return { window: w, hrvMs: wHrv, restingHr: wRhr, steps: wSteps, recoveryStatus: status };
     };
 
-    cleaned.push({
+    cleanedByDate.set(obj.dateKey, {
       dateKey: obj.dateKey,
       sleepHours,
       sleepQuality,
@@ -220,6 +235,8 @@ export function sanitizeBiometrics(raw: unknown): DailyBiometrics[] | null {
       },
     });
   }
+  const cleaned = Array.from(cleanedByDate.values());
+  cleaned.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
   return cleaned.length > 0 ? cleaned : null;
 }
 
@@ -231,7 +248,10 @@ export function sanitizeRoutines(raw: unknown): ScheduledRoutine[] | null {
     const item = raw[i];
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : null;
+    const name =
+      typeof obj.name === 'string' && obj.name.trim()
+        ? obj.name.trim().slice(0, MAX_ROUTINE_NAME_LENGTH)
+        : null;
     if (!name) continue;
     const rawSteps = Array.isArray(obj.steps) ? obj.steps : [];
     const steps = rawSteps
@@ -262,14 +282,22 @@ export function sanitizeRoutines(raw: unknown): ScheduledRoutine[] | null {
     }
     seenIds.add(uniqueId);
 
+    const safeWeekdays = Array.isArray(obj.weekdays)
+      ? Array.from(
+          new Set(
+            obj.weekdays.filter(
+              (d): d is string => typeof d === 'string' && VALID_WEEKDAYS.has(d)
+            )
+          )
+        )
+      : [];
+
     cleaned.push({
       id: uniqueId,
       name,
-      time: typeof obj.time === 'string' && /^\d{2}:\d{2}$/.test(obj.time) ? obj.time : '14:00',
+      time: typeof obj.time === 'string' && VALID_TIME_24H_RE.test(obj.time) ? obj.time : '14:00',
       timeLabel: typeof obj.timeLabel === 'string' && obj.timeLabel ? obj.timeLabel : '2:00 PM',
-      weekdays: Array.isArray(obj.weekdays)
-        ? obj.weekdays.filter((d): d is string => typeof d === 'string')
-        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      weekdays: safeWeekdays.length > 0 ? safeWeekdays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
       weekdayLabel:
         typeof obj.weekdayLabel === 'string' && obj.weekdayLabel ? obj.weekdayLabel : 'Mon–Fri',
       steps,
@@ -300,12 +328,15 @@ export function sanitizeNudges(raw: unknown): NudgeWindow[] | null {
 
     cleaned.push({
       id: uniqueId,
-      time: typeof obj.time === 'string' ? obj.time : '09:00',
+      time: typeof obj.time === 'string' && VALID_TIME_24H_RE.test(obj.time) ? obj.time : '09:00',
       timeLabel: typeof obj.timeLabel === 'string' ? obj.timeLabel : '9:00 AM',
       title: obj.title.trim(),
       historicalBasis:
         typeof obj.historicalBasis === 'string' ? obj.historicalBasis : 'Based on local logs',
-      avgScore: typeof obj.avgScore === 'number' && Number.isFinite(obj.avgScore) ? obj.avgScore : 2.8,
+      avgScore:
+        typeof obj.avgScore === 'number' && Number.isFinite(obj.avgScore)
+          ? Math.max(0, Math.min(5, obj.avgScore))
+          : 2.8,
       enabled: typeof obj.enabled === 'boolean' ? obj.enabled : true,
     });
   }
@@ -366,7 +397,7 @@ export function sanitizeCoachMessages(raw: unknown): CoachMessage[] | null {
     cleaned.push({
       id: uniqueId,
       role: obj.role,
-      content: obj.content,
+      content: obj.content.slice(0, MAX_COACH_MSG_LENGTH),
       timestamp:
         typeof obj.timestamp === 'string' && !Number.isNaN(Date.parse(obj.timestamp))
           ? obj.timestamp

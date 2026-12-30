@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { Check } from 'lucide-react';
 import { EmotionDef } from '../types/wellbe';
 import { EMOTIONS_16 } from '../data/wellbeData';
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
-import { useAccessibility } from '../context/AccessibilityContext';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import { getM3Spring } from '../design/m3ExpressiveTokens';
+import { safeMediaMatches } from '../utils/browser';
 
 export interface EmotionQuadrantMeta {
   key: EmotionDef['quadrant'];
@@ -166,6 +170,10 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
     const isSheet = effectiveMode === 'sheet';
     const isInline = effectiveMode === 'inline';
     const isAnimating = tapAnimPhase !== 'idle';
+    const canHover = useMemo(
+      () => safeMediaMatches('(hover: hover) and (pointer: fine)'),
+      []
+    );
 
     // Unified Material 3 Expressive spring physics & shape-morphing radii across Quick & Instant Check-In
     const spatialSpring = useMemo(
@@ -204,7 +212,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
         aria-label={`${isActive ? 'Selected: ' : ''}${emotion.label}, ${quadrantTitle}`}
         tabIndex={tabIndex}
         whileHover={
-          reduceMotion
+          reduceMotion || !canHover
             ? undefined
             : {
                 scale: 1.022,
@@ -340,6 +348,7 @@ export const CompactEmotionButton: React.FC<CompactEmotionButtonProps> = React.m
             />
           </m.span>
           <span
+            title={emotion.label}
             className={`wb-emotion-tile-label min-w-0 truncate leading-[1.15] ${
               isInline
                 ? 'text-[12.5px] sm:text-[14px]'
@@ -485,11 +494,13 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
     ariaLabel = '16-emotion check-in matrix',
     className = '',
   }) => {
-    const osReduced = useReducedMotion();
+    const appEffectiveReduceMotion = useEffectiveReduceMotion();
     const a11y = useAccessibility();
     const usePlainLanguage = plainLanguage ?? a11y.plainLanguage;
     const usePatternAssist = patternAssist ?? a11y.patternAssist;
-    const useReduceMotion = Boolean(osReduced || (reduceMotion ?? a11y.reduceMotion));
+    const useReduceMotion = a11y.hasReduceMotionOverride
+      ? appEffectiveReduceMotion
+      : Boolean(appEffectiveReduceMotion || reduceMotion);
     const useCalmMode = a11y.calmMode;
 
     const gridRef = useRef<HTMLDivElement | null>(null);
@@ -527,7 +538,7 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
     const selectedSet = useMemo(() => {
       const set = new Set<string>();
       const singleId =
-        selectedEmotions !== undefined ? (selectedEmotions[0] ?? null) : activeEmotion;
+        selectedEmotions && selectedEmotions.length > 0 ? selectedEmotions[0] : activeEmotion;
       if (singleId) set.add(singleId);
       return set;
     }, [selectedEmotions, activeEmotion]);
@@ -645,9 +656,12 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
     const handleSelectItem = useCallback(
       (em: EmotionDef, globalIdx: number) => {
         setFocusedIdx(globalIdx);
+        const committed = (
+          onSelectRef.current as unknown as (emotion: EmotionDef) => boolean | void
+        )(em);
+        if (committed === false) return;
         triggerBorderPulse(em.id);
         triggerTapAnim(em.id);
-        onSelectRef.current(em);
       },
       [triggerBorderPulse, triggerTapAnim]
     );
@@ -751,20 +765,26 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
         ? 'wb-emotion-matrix-inline gap-1 sm:grid-rows-2 sm:gap-x-3 sm:gap-y-2.5 lg:gap-x-3.5 lg:gap-y-3'
         : 'gap-3 sm:gap-x-4 sm:gap-y-3.5';
 
+    const rowGapClass =
+      resolvedMode === 'inline'
+        ? 'gap-1 sm:gap-2 lg:gap-2.5'
+        : 'gap-1.5';
+
     return (
       <div
         ref={gridRef}
-        role="grid"
+        role="group"
         aria-label={ariaLabel}
         className={`grid grid-cols-1 sm:grid-cols-2 ${matrixSpacingClass} ${className}`}
       >
         {GROUPED_QUADRANTS.map((q, qIdx) => {
           const quadrantHeading = usePlainLanguage ? q.plainTitle : q.title;
+          const visualRows = [q.emotions.slice(0, 2), q.emotions.slice(2, 4)];
 
           return (
             <div
               key={q.key}
-              role="rowgroup"
+              role="grid"
               aria-label={quadrantHeading}
               data-quadrant-group={q.key}
               {...(recedeQuadrants ? { 'data-edge-recede': '' } : {})}
@@ -773,49 +793,55 @@ export const CompactEmotionMatrix: React.FC<CompactEmotionMatrixProps> = React.m
               }`}
             >
               <div
-                className={`grid grid-cols-2 ${
-                  resolvedMode === 'inline'
-                    ? 'gap-1 sm:h-full sm:flex-1 sm:grid-rows-2 sm:gap-2 lg:gap-2.5'
-                    : 'gap-1.5'
+                className={`grid grid-rows-2 ${
+                  resolvedMode === 'inline' ? `sm:h-full sm:flex-1 ${rowGapClass}` : rowGapClass
                 }`}
-                role="row"
               >
-                {q.emotions.map((em, itemIdx) => {
-                  const globalIdx = qIdx * 4 + itemIdx;
-                  const isActive = selectedSet.has(em.id);
-                  const isGlowing = isActive && glowActive && !useReduceMotion;
-                  const isPulsing =
-                    !useReduceMotion && borderPulse?.emotionId === em.id;
-                  const tapAnimPhase =
-                    !useReduceMotion && tapAnim?.emotionId === em.id ? tapAnim.phase : 'idle';
+                {visualRows.map((rowEmotions, rowIdx) => (
+                  <div
+                    key={`${q.key}-row-${rowIdx}`}
+                    role="row"
+                    className={`grid grid-cols-2 ${rowGapClass}`}
+                  >
+                    {rowEmotions.map((em, colIdx) => {
+                      const itemIdx = rowIdx * 2 + colIdx;
+                      const globalIdx = qIdx * 4 + itemIdx;
+                      const isActive = selectedSet.has(em.id);
+                      const isGlowing = isActive && glowActive && !useReduceMotion;
+                      const isPulsing =
+                        !useReduceMotion && borderPulse?.emotionId === em.id;
+                      const tapAnimPhase =
+                        !useReduceMotion && tapAnim?.emotionId === em.id ? tapAnim.phase : 'idle';
 
-                  return (
-                    <CompactEmotionButton
-                      key={em.id}
-                      emotion={em}
-                      globalIdx={globalIdx}
-                      quadrantTitle={quadrantHeading}
-                      isActive={isActive}
-                      isGlowing={isGlowing}
-                      glowBurstId={isGlowing ? glowBurstId : 0}
-                      isPulsing={isPulsing}
-                      pulseSeq={isPulsing ? borderPulse.seq : 0}
-                      tapAnimPhase={tapAnimPhase}
-                      onTapAnimEnd={handleTapAnimEnd}
-                      patternAssist={usePatternAssist}
-                      reduceMotion={useReduceMotion}
-                      calmMode={useCalmMode}
-                      animateEntrance={animateEntrance}
-                      compact={fitViewport}
-                      layoutMode={resolvedMode}
-                      tabIndex={focusedIdx === globalIdx ? 0 : -1}
-                      registerButtonRef={registerButtonRef}
-                      onSelectItem={handleSelectItem}
-                      onKeyDownItem={handleGridKeyDown}
-                      onFocusItem={handleFocusItem}
-                    />
-                  );
-                })}
+                      return (
+                        <CompactEmotionButton
+                          key={em.id}
+                          emotion={em}
+                          globalIdx={globalIdx}
+                          quadrantTitle={quadrantHeading}
+                          isActive={isActive}
+                          isGlowing={isGlowing}
+                          glowBurstId={isGlowing ? glowBurstId : 0}
+                          isPulsing={isPulsing}
+                          pulseSeq={isPulsing ? borderPulse.seq : 0}
+                          tapAnimPhase={tapAnimPhase}
+                          onTapAnimEnd={handleTapAnimEnd}
+                          patternAssist={usePatternAssist}
+                          reduceMotion={useReduceMotion}
+                          calmMode={useCalmMode}
+                          animateEntrance={animateEntrance}
+                          compact={fitViewport}
+                          layoutMode={resolvedMode}
+                          tabIndex={focusedIdx === globalIdx ? 0 : -1}
+                          registerButtonRef={registerButtonRef}
+                          onSelectItem={handleSelectItem}
+                          onKeyDownItem={handleGridKeyDown}
+                          onFocusItem={handleFocusItem}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
           );

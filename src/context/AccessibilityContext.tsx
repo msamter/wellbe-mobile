@@ -8,6 +8,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { MotionConfig, useReducedMotion } from 'motion/react';
 import {
   safeAddMediaListener,
   safeMatchMedia,
@@ -43,6 +45,7 @@ interface StoredAccessibilityRecord {
 
 export interface AccessibilityContextValue extends AccessibilityPreferences {
   preferences: AccessibilityPreferences;
+  hasReduceMotionOverride: boolean;
   activePreset: AccessibilityPresetId | null;
   canRestorePrevious: boolean;
   togglePreference: (key: AccessibilityKey) => void;
@@ -476,6 +479,7 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     () => ({
       ...preferences,
       preferences,
+      hasReduceMotionOverride: userOverrides.reduceMotion,
       activePreset,
       canRestorePrevious: previousBeforePreset !== null,
       togglePreference,
@@ -488,6 +492,7 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     }),
     [
       preferences,
+      userOverrides.reduceMotion,
       activePreset,
       previousBeforePreset,
       togglePreference,
@@ -500,15 +505,34 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     ]
   );
 
+  const motionConfigMode: 'always' | 'never' | 'user' = userOverrides.reduceMotion
+    ? preferences.reduceMotion
+      ? 'always'
+      : 'never'
+    : 'user';
+
+  const liveRegionEl = (
+    <div
+      data-global-live-region="true"
+      className="sr-only"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {announcement}
+    </div>
+  );
+
   return (
     <AccessibilityContext.Provider value={value}>
-      <AnnouncementContext.Provider value={announcement}>
-        {children}
-      </AnnouncementContext.Provider>
-      {/* Global Screen-Reader Polite Live Region for Instant Accessibility Announcements */}
-      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {announcement}
-      </div>
+      <MotionConfig reducedMotion={motionConfigMode}>
+        <AnnouncementContext.Provider value={announcement}>
+          {children}
+        </AnnouncementContext.Provider>
+      </MotionConfig>
+      {typeof document !== 'undefined' && document.body
+        ? createPortal(liveRegionEl, document.body)
+        : liveRegionEl}
     </AccessibilityContext.Provider>
   );
 };
@@ -521,6 +545,12 @@ export function useAccessibility(): AccessibilityContextValue {
     throw new Error('useAccessibility must be used inside AccessibilityProvider');
   }
   return ctx;
+}
+
+export function useEffectiveReduceMotion(): boolean {
+  const osReduced = useReducedMotion();
+  const { reduceMotion, hasReduceMotionOverride } = useAccessibility();
+  return hasReduceMotionOverride ? reduceMotion : Boolean(osReduced || reduceMotion);
 }
 
 export function useAccessibilityAnnouncement(): string {

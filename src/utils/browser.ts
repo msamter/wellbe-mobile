@@ -22,6 +22,10 @@ export function safeMediaMatches(query: string): boolean {
 }
 
 export function safePrefersReducedMotion(): boolean {
+  if (typeof document !== 'undefined') {
+    const attr = document.documentElement.getAttribute('data-reduce-motion');
+    if (attr === 'false') return false;
+  }
   return safeMediaMatches('(prefers-reduced-motion: reduce)');
 }
 
@@ -71,6 +75,8 @@ export async function safeCopyText(text: string): Promise<boolean> {
     return false;
   }
 
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let ta: HTMLTextAreaElement | null = null;
   try {
     ta = document.createElement('textarea');
@@ -81,6 +87,7 @@ export async function safeCopyText(text: string): Promise<boolean> {
     ta.style.left = '-9999px';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
+    ta.focus({ preventScroll: true });
     ta.select();
     ta.setSelectionRange(0, text.length);
     return document.execCommand('copy');
@@ -89,6 +96,13 @@ export async function safeCopyText(text: string): Promise<boolean> {
   } finally {
     if (ta && ta.parentNode) {
       ta.parentNode.removeChild(ta);
+    }
+    if (previousFocus && previousFocus.isConnected && previousFocus !== document.body) {
+      try {
+        previousFocus.focus({ preventScroll: true });
+      } catch {
+        // Ignore focus restoration error
+      }
     }
   }
 }

@@ -203,7 +203,6 @@ export interface SettingsModalProps {
   onSimulateWatchCheckIn: (emotionId: string, note: string) => void;
   onSimulateStressSpike: () => void;
   onOpenPhoneHandoff?: () => void;
-  onOpenCoach: () => void;
   onLaunchBreathingReset: () => void;
   onResetAppDefaults: () => void;
   onResetDemoData: () => void;
@@ -366,6 +365,8 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
   const animateDrawerClose = useCallback(
     (fromOffsetPx?: number) => {
       clearPendingMotion();
+      grabCleanupRef.current?.();
+      isDraggingRef.current = false;
       const portal = portalRef.current;
       const drawer = drawerRef.current;
       const scrim = scrimRef.current;
@@ -570,6 +571,11 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
           dragRafRef.current = null;
         }
 
+        // Never bounce open if Escape or a button click already started closing the drawer
+        if (isExitingRef.current) {
+          return;
+        }
+
         if (cancelled) {
           animateDrawerOpen(currentOffsetY);
           return;
@@ -639,10 +645,11 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
     [beginDrawerGrab]
   );
 
-  // Seamless pull-down handoff from the top of the Settings body pane when scrollTop === 0
+  // Mouse pull-down handoff from top of Settings body pane when scrollTop === 0
+  // (Touch users keep native vertical scrolling on the pane and drag-close via the dedicated top header bar)
   const handleBodyPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
       if (e.shiftKey || e.detail >= 2) return;
       const body = bodyRef.current;
       if (!body || body.scrollTop > 1) return;
@@ -658,7 +665,6 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
   useDragToScroll(bodyRef, { axis: 'y' });
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
-  const [liveStatus, setLiveStatus] = useState('');
 
   // Exclusive single-open sub-accordion ID scoped to the active Settings view
   const getDefaultSubAccordionId = useCallback((tab: SettingsTabId): string | null => {
@@ -806,7 +812,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
     <div
       ref={portalRef}
       style={{
-        zIndex: 'var(--z-modal)',
+        zIndex: isExiting ? 'calc(var(--z-modal) - 1)' : 'var(--z-modal)',
         paddingTop: 'calc(var(--top-bar-height, 56px) + env(safe-area-inset-top, 0px))',
       }}
       className={`fixed inset-0 flex items-end justify-center overflow-hidden p-0 sm:px-4 ${
@@ -857,11 +863,6 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-        </div>
-
-        {/* Polite Screen-Reader Status Live Region */}
-        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-          {liveStatus}
         </div>
 
         {/* Pattern 2: Compact Side-Dock (Left Rail + Independently Scrollable Right Content Pane) */}
@@ -934,7 +935,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                   <AccountIdentityBillingTab
                     openSubAccordionId={openSubAccordionId}
                     onToggleSubAccordion={toggleSubAccordion}
-                    onAnnounce={setLiveStatus}
+                    onAnnounce={a11y.announce}
                     onNotify={onNotify}
                     onSubTabChange={handleAccountSubTabChange}
                   />
@@ -961,7 +962,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                     onSimulateWatchCheckIn={onSimulateWatchCheckIn}
                     onSimulateStressSpike={onSimulateStressSpike}
                     onOpenPhoneHandoff={onOpenPhoneHandoff}
-                    onAnnounce={setLiveStatus}
+                    onAnnounce={a11y.announce}
                     onNotify={onNotify}
                   />
                 </Suspense>
@@ -1205,7 +1206,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                               Color Theme
                             </p>
                             <div
-                              className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1"
+                              className="wb-pane-seg-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1"
                               role="group"
                               aria-label="Color theme"
                             >
@@ -1337,7 +1338,6 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                                   a11y.announce(
                                     'Sample 30-day mood journal and Pixel Watch data restored.'
                                   );
-                                  setLiveStatus('Sample 30-day data restored.');
                                 }}
                                 className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 py-2 text-center text-xs font-semibold leading-snug text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                               >
@@ -1398,7 +1398,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                     activeView={activeView}
                     themeLabel={settings.theme.charAt(0).toUpperCase() + settings.theme.slice(1)}
                     onLaunchBreathingReset={onLaunchBreathingReset}
-                    onAnnounce={setLiveStatus}
+                    onAnnounce={a11y.announce}
                     onNotify={onNotify}
                   />
                 </Suspense>
@@ -1415,7 +1415,7 @@ const SettingsDrawerInner: React.FC<SettingsDrawerInnerProps> = ({
                     openSectionId={openSubAccordionId}
                     onToggleSection={toggleSubAccordion}
                     onResetAppDefaults={onResetAppDefaults}
-                    onAnnounce={setLiveStatus}
+                    onAnnounce={a11y.announce}
                   />
                 </Suspense>
               </ErrorBoundary>

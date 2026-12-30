@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { AppSettings, DailyBiometrics } from '../types/wellbe';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { safePrefersReducedMotion } from '../utils/browser';
 import {
   HapticStrength,
   WEARABLE_DEVICES,
@@ -88,6 +87,9 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
   onUpdateWearables,
   onUpdateSettings,
   onSyncWatch,
+  onSimulateWatchCheckIn,
+  onSimulateStressSpike,
+  onOpenPhoneHandoff,
   onAnnounce,
   onNotify,
 }) => {
@@ -95,6 +97,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
 
   const [syncingWatch, setSyncingWatch] = useState(false);
   const [watchActionFeedback, setWatchActionFeedback] = useState('');
+  const [simHandoffReady, setSimHandoffReady] = useState(false);
 
   // Device Management drawers
   const [pairDrawerOpen, setPairDrawerOpen] = useState(false);
@@ -124,6 +127,19 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
   const syncTimerRef = useRef<number | null>(null);
   const jumpTimerRef = useRef<number | null>(null);
   const sectionRefs = useRef<Partial<Record<WearableSectionKey, HTMLElement | null>>>({});
+  const pairBtnRef = useRef<HTMLButtonElement | null>(null);
+  const unpairBtnRef = useRef<HTMLButtonElement | null>(null);
+  const focusReturnRafRef = useRef<number | null>(null);
+
+  const scheduleFocusReturn = (elRef: React.RefObject<HTMLButtonElement | null>) => {
+    if (focusReturnRafRef.current !== null) {
+      window.cancelAnimationFrame(focusReturnRafRef.current);
+    }
+    focusReturnRafRef.current = window.requestAnimationFrame(() => {
+      focusReturnRafRef.current = null;
+      elRef.current?.focus({ preventScroll: true });
+    });
+  };
 
   useEffect(() => {
     return () => {
@@ -132,6 +148,9 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
       }
       if (jumpTimerRef.current !== null) {
         window.clearTimeout(jumpTimerRef.current);
+      }
+      if (focusReturnRafRef.current !== null) {
+        window.cancelAnimationFrame(focusReturnRafRef.current);
       }
     };
   }, []);
@@ -142,7 +161,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
     } else if (!isSectionExpanded(key)) {
       onToggleSection(key);
     }
-    const reduced = a11y.reduceMotion || safePrefersReducedMotion();
+    const reduced = a11y.reduceMotion;
 
     if (jumpTimerRef.current !== null) {
       window.clearTimeout(jumpTimerRef.current);
@@ -161,7 +180,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
   };
 
   const handleWatchSyncClick = () => {
-    if (!pairedDevice || syncingWatch) return;
+    if (!pairedDevice || !settings.watchConnected || syncingWatch) return;
     setSyncingWatch(true);
     setWatchActionFeedback('');
     if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
@@ -185,6 +204,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
     onUpdateSettings({ watchConnected: true, watchLastSync: new Date().toISOString() });
     setPairDrawerOpen(false);
     setUnpairConfirmOpen(false);
+    scheduleFocusReturn(pairBtnRef);
     emitStatus(
       `Paired ${device.name} via ${device.bridge}.`,
       `${device.name} paired`,
@@ -202,6 +222,8 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
     onUpdateSettings({ watchConnected: false });
     setUnpairConfirmOpen(false);
     setPairDrawerOpen(false);
+    setSimHandoffReady(false);
+    scheduleFocusReturn(pairBtnRef);
     emitStatus(
       `${prevName} unpaired. Historical mood and biometric data remain preserved.`,
       `${prevName} unpaired`,
@@ -420,7 +442,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                 role="switch"
                 data-no-drag-scroll="true"
                 aria-checked={settings.watchConnected}
-                aria-label={`Toggle ${pairedDevice.name} live sensor sync`}
+                aria-label={`${settings.watchConnected ? 'Sync Connected' : 'Sync Paused'} — ${pairedDevice.name} live sensor sync`}
                 onClick={() => {
                   const next = !settings.watchConnected;
                   onUpdateSettings({ watchConnected: next });
@@ -528,7 +550,9 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               color: 'var(--brand-action-fg)',
             }}
           >
-            <RefreshCw className={`h-4 w-4 shrink-0 ${syncingWatch ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`h-4 w-4 shrink-0 ${syncingWatch && !a11y.reduceMotion ? 'animate-spin' : ''}`}
+            />
             <span>
               {syncingWatch ? `Syncing ${pairedDevice.name}…` : 'Sync Biometrics Now'}
             </span>
@@ -746,7 +770,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                     role="radio"
                     data-no-drag-scroll="true"
                     aria-checked={active}
-                    disabled={a11y.quietCues && opt.id !== 'off'}
+                    disabled={a11y.quietCues}
                     onClick={() => {
                       onUpdateWearables({ hapticStrength: opt.id });
                       onAnnounce(`Wrist haptic strength set to ${opt.label}.`);
@@ -896,6 +920,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
             </div>
             <div className="wb-pane-item-actions">
               <button
+                ref={pairBtnRef}
                 type="button"
                 data-no-drag-scroll="true"
                 aria-expanded={pairDrawerOpen}
@@ -914,6 +939,7 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
               </button>
               {pairedDevice && (
                 <button
+                  ref={unpairBtnRef}
                   type="button"
                   data-no-drag-scroll="true"
                   aria-expanded={unpairConfirmOpen}
@@ -944,7 +970,10 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                 <button
                   type="button"
                   data-no-drag-scroll="true"
-                  onClick={() => setPairDrawerOpen(false)}
+                  onClick={() => {
+                    setPairDrawerOpen(false);
+                    scheduleFocusReturn(pairBtnRef);
+                  }}
                   className="min-h-[44px] rounded-lg px-2.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                 >
                   Close
@@ -1030,7 +1059,10 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                 <button
                   type="button"
                   data-no-drag-scroll="true"
-                  onClick={() => setUnpairConfirmOpen(false)}
+                  onClick={() => {
+                    setUnpairConfirmOpen(false);
+                    scheduleFocusReturn(unpairBtnRef);
+                  }}
                   className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
                 >
                   Keep Paired
@@ -1043,6 +1075,77 @@ export const WearablesTab: React.FC<WearablesTabProps> = ({
                 >
                   Confirm Unpair
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* Paired Companion Simulation (Watch Check-In, Stress Spike & Handoff) */}
+          {pairedDevice && (onSimulateWatchCheckIn || onSimulateStressSpike) && (
+            <div className="wb-pane-item-card">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug text-[var(--ink-primary)]">
+                  Companion Simulation
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+                  Preview a wrist check-in, Phone Handoff prompt, or elevated HR recovery shift
+                  from {pairedDevice.name}.
+                </p>
+              </div>
+              <div className="wb-pane-item-actions">
+                {onSimulateWatchCheckIn && (
+                  <button
+                    type="button"
+                    data-no-drag-scroll="true"
+                    onClick={() => {
+                      onSimulateWatchCheckIn(
+                        'calm',
+                        `${pairedDevice.name} wrist check-in synced on the go.`
+                      );
+                      if (wearables.phoneHandoff) {
+                        setSimHandoffReady(true);
+                      }
+                      onAnnounce(`${pairedDevice.name} watch check-in simulated.`);
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
+                  >
+                    <Watch className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    <span>Simulate Watch Check-In</span>
+                  </button>
+                )}
+                {onSimulateStressSpike && (
+                  <button
+                    type="button"
+                    data-no-drag-scroll="true"
+                    onClick={() => {
+                      onSimulateStressSpike();
+                      if (wearables.phoneHandoff) {
+                        setSimHandoffReady(true);
+                      }
+                      onAnnounce(`${pairedDevice.name} stress spike simulated.`);
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--q-red-border)] bg-[var(--q-red-bg)] px-3.5 text-xs font-semibold text-[var(--q-red-fg)]"
+                  >
+                    <HeartPulse className="h-3.5 w-3.5 shrink-0" />
+                    <span>Simulate Stress Spike</span>
+                  </button>
+                )}
+                {wearables.phoneHandoff && simHandoffReady && onOpenPhoneHandoff && (
+                  <button
+                    type="button"
+                    data-no-drag-scroll="true"
+                    onClick={() => {
+                      setSimHandoffReady(false);
+                      onOpenPhoneHandoff();
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--brand-action-bg)',
+                      color: 'var(--brand-action-fg)',
+                    }}
+                  >
+                    <span>Open Phone Handoff</span>
+                  </button>
+                )}
               </div>
             </div>
           )}

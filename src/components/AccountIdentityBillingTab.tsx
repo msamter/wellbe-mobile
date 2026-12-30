@@ -119,6 +119,11 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   const selectSubTab = (next: SectionKey) => {
     if (next !== activeSubTab) {
       setChangePwOpen(false);
+      setCurrentPw('');
+      setNewPw('');
+      setConfirmPw('');
+      setPwError('');
+      setPwErrorField(null);
       setSwitchPlanOpen(false);
       setCancelPromptOpen(false);
     }
@@ -194,6 +199,29 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   /* ========================================================================
      SECTION B: SECURITY & AUTHENTICATION STATE
      ======================================================================== */
+  const changePwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const switchPlanTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const cancelSubTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const focusReturnRafRef = useRef<number | null>(null);
+
+  const scheduleFocusReturn = useCallback((elRef: React.RefObject<HTMLButtonElement | null>) => {
+    if (focusReturnRafRef.current !== null) {
+      window.cancelAnimationFrame(focusReturnRafRef.current);
+    }
+    focusReturnRafRef.current = window.requestAnimationFrame(() => {
+      focusReturnRafRef.current = null;
+      elRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (focusReturnRafRef.current !== null) {
+        window.cancelAnimationFrame(focusReturnRafRef.current);
+      }
+    };
+  }, []);
+
   const [changePwOpen, setChangePwOpen] = useState(false);
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
@@ -202,6 +230,18 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   const [pwError, setPwError] = useState('');
   const [pwErrorField, setPwErrorField] = useState<'current' | 'new' | 'confirm' | null>(null);
   const [pwFeedback, setPwFeedback] = useState('');
+
+  const closePwForm = (restoreFocus = false) => {
+    setChangePwOpen(false);
+    setCurrentPw('');
+    setNewPw('');
+    setConfirmPw('');
+    setPwError('');
+    setPwErrorField(null);
+    if (restoreFocus) {
+      scheduleFocusReturn(changePwTriggerRef);
+    }
+  };
 
   const [providerNotice, setProviderNotice] = useState<{
     tone: 'warn' | 'info';
@@ -260,8 +300,8 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
       document.getElementById('pw-current')?.focus();
       return;
     }
-    if (newPw.length < 8) {
-      setPwError('New password must be at least 8 characters long.');
+    if (newPw.trim().length < 8) {
+      setPwError('New password must include at least 8 non-space characters.');
       setPwErrorField('new');
       document.getElementById('pw-new')?.focus();
       return;
@@ -282,12 +322,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
       },
     }));
     // Immediately clear raw passwords from memory; never persisted
-    setCurrentPw('');
-    setNewPw('');
-    setConfirmPw('');
-    setPwError('');
-    setPwErrorField(null);
-    setChangePwOpen(false);
+    closePwForm(true);
     setPwFeedback(`Password updated on ${todayStr}.`);
     emitStatus(
       `Password updated on ${todayStr}.`,
@@ -308,12 +343,14 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
   const [billingFeedback, setBillingFeedback] = useState('');
 
   const [activeReceipt, setActiveReceipt] = useState<BillingInvoice | null>(null);
+  const pointerDownOnReceiptBackdropRef = useRef(false);
   const closeReceipt = useCallback(() => setActiveReceipt(null), []);
   useFocusTrap(receiptModalRef, closeReceipt, Boolean(activeReceipt));
 
   const handleConfirmPlanChange = () => {
     if (selectedPlanDraft === billing.planId && !billing.cancelAtPeriodEnd) {
       setSwitchPlanOpen(false);
+      scheduleFocusReturn(switchPlanTriggerRef);
       return;
     }
     const targetPlan = PLAN_OPTIONS.find((p) => p.id === selectedPlanDraft) ?? PLAN_OPTIONS[0];
@@ -344,6 +381,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
     }));
     setSwitchPlanOpen(false);
     setCancelPromptOpen(false);
+    scheduleFocusReturn(switchPlanTriggerRef);
     const msg =
       selectedPlanDraft === 'free'
         ? 'Switched to WELLBE+ Free ($0 / month). No future renewals scheduled.'
@@ -361,6 +399,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
       },
     }));
     setCancelPromptOpen(false);
+    scheduleFocusReturn(switchPlanTriggerRef);
     const msg = `Subscription canceled. Your ${currentPlan.name} access remains active through ${billing.renewalDate}.`;
     setBillingFeedback(msg);
     emitStatus(msg, 'Subscription canceled', `Access continues through ${billing.renewalDate}`);
@@ -504,7 +543,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 tabIndex={selected ? 0 : -1}
                 onClick={() => selectSubTab(item.id)}
                 onKeyDown={(e) => handleSubTabKeyDown(e, idx)}
-                className="min-h-[44px] min-w-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
+                className="min-h-[44px] min-w-0 truncate rounded-lg px-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] sm:px-2.5"
                 style={
                   selected
                     ? {
@@ -683,12 +722,18 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
               </div>
               <div className="wb-pane-item-actions">
                 <button
+                  ref={changePwTriggerRef}
                   type="button"
                   data-no-drag-scroll="true"
                   aria-expanded={changePwOpen}
                   onClick={() => {
-                    setChangePwOpen((o) => !o);
-                    setPwError('');
+                    if (changePwOpen) {
+                      closePwForm(false);
+                    } else {
+                      setPwError('');
+                      setPwErrorField(null);
+                      setChangePwOpen(true);
+                    }
                   }}
                   className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                 >
@@ -851,14 +896,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   <button
                     type="button"
                     data-no-drag-scroll="true"
-                    onClick={() => {
-                      setChangePwOpen(false);
-                      setCurrentPw('');
-                      setNewPw('');
-                      setConfirmPw('');
-                      setPwError('');
-                      setPwErrorField(null);
-                    }}
+                    onClick={() => closePwForm(true)}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 text-xs font-semibold text-[var(--ink-secondary)]"
                   >
                     Cancel
@@ -1091,6 +1129,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
               }
             >
               <button
+                ref={switchPlanTriggerRef}
                 type="button"
                 data-no-drag-scroll="true"
                 aria-expanded={switchPlanOpen}
@@ -1228,7 +1267,10 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                         <button
                           type="button"
                           data-no-drag-scroll="true"
-                          onClick={() => setSwitchPlanOpen(false)}
+                          onClick={() => {
+                            setSwitchPlanOpen(false);
+                            scheduleFocusReturn(switchPlanTriggerRef);
+                          }}
                           className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] px-3.5 text-xs font-semibold text-[var(--ink-secondary)]"
                         >
                           Cancel
@@ -1336,6 +1378,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   </div>
                   <div className="wb-pane-item-actions">
                     <button
+                      ref={cancelSubTriggerRef}
                       type="button"
                       data-no-drag-scroll="true"
                       aria-expanded={cancelPromptOpen}
@@ -1371,7 +1414,10 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                       <button
                         type="button"
                         data-no-drag-scroll="true"
-                        onClick={() => setCancelPromptOpen(false)}
+                        onClick={() => {
+                          setCancelPromptOpen(false);
+                          scheduleFocusReturn(cancelSubTriggerRef);
+                        }}
                         className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2 text-center text-xs font-semibold leading-snug text-[var(--ink-primary)]"
                       >
                         Keep Current Plan
@@ -1400,9 +1446,17 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            style={{ zIndex: 'var(--z-command)', backgroundColor: 'var(--scrim-bg)' }}
-            className="fixed inset-0 flex items-center justify-center p-3 sm:p-4"
-            onClick={() => setActiveReceipt(null)}
+            style={{ zIndex: 'calc(var(--z-modal) + 4)', backgroundColor: 'var(--scrim-bg)' }}
+            className="wb-print-root fixed inset-0 flex items-center justify-center p-3 sm:p-4"
+            onPointerDown={(e) => {
+              pointerDownOnReceiptBackdropRef.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && pointerDownOnReceiptBackdropRef.current) {
+                setActiveReceipt(null);
+              }
+              pointerDownOnReceiptBackdropRef.current = false;
+            }}
           >
             <div
               ref={receiptModalRef}
@@ -1410,7 +1464,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
               aria-modal="true"
               aria-labelledby="receipt-preview-title"
               tabIndex={-1}
-              className="wb-surface max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-3xl p-5"
+              className="wb-surface wb-print-sheet max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-3xl p-5"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3">
@@ -1420,7 +1474,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   </p>
                   <h3
                     id="receipt-preview-title"
-                    className="mt-0.5 break-words font-mono-tabular text-base font-semibold text-[var(--ink-primary)]"
+                    className="select-text mt-0.5 break-words font-mono-tabular text-base font-semibold text-[var(--ink-primary)]"
                   >
                     {activeReceipt.invoiceNumber}
                   </h3>
@@ -1430,13 +1484,13 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   data-no-drag-scroll="true"
                   aria-label="Close receipt preview"
                   onClick={() => setActiveReceipt(null)}
-                  className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
+                  className="wb-no-print flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <dl className="divide-y divide-[var(--border-hairline)] rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 text-xs">
+              <dl className="select-text divide-y divide-[var(--border-hairline)] rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 text-xs">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-[var(--ink-muted)]">Invoice Date</dt>
                   <dd className="min-w-0 text-right font-mono-tabular font-semibold text-[var(--ink-primary)]">
@@ -1481,7 +1535,7 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                 </div>
               </dl>
 
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="wb-no-print flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   data-no-drag-scroll="true"
@@ -1501,12 +1555,16 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   type="button"
                   data-no-drag-scroll="true"
                   onClick={() => {
-                    downloadFile(
+                    const ok = downloadFile(
                       `wellbe-receipt-${activeReceipt.invoiceNumber}.txt`,
                       buildReceiptPlainText(activeReceipt, profile.displayName, profile.email),
                       'text/plain;charset=utf-8'
                     );
-                    emitStatus(`Downloaded TXT receipt ${activeReceipt.invoiceNumber}.`);
+                    emitStatus(
+                      ok
+                        ? `Downloaded TXT receipt ${activeReceipt.invoiceNumber}.`
+                        : 'Download blocked in this preview. Copy details from the receipt view instead.'
+                    );
                   }}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                 >
@@ -1517,12 +1575,16 @@ export const AccountIdentityBillingTab: React.FC<AccountIdentityBillingTabProps>
                   type="button"
                   data-no-drag-scroll="true"
                   onClick={() => {
-                    downloadFile(
+                    const ok = downloadFile(
                       `wellbe-receipt-${activeReceipt.invoiceNumber}.html`,
                       buildReceiptHtml(activeReceipt, profile.displayName, profile.email),
                       'text/html;charset=utf-8'
                     );
-                    emitStatus(`Downloaded HTML receipt ${activeReceipt.invoiceNumber}.`);
+                    emitStatus(
+                      ok
+                        ? `Downloaded HTML receipt ${activeReceipt.invoiceNumber}.`
+                        : 'Download blocked in this preview. Copy details from the receipt view instead.'
+                    );
                   }}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
                   style={{

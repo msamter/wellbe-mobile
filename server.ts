@@ -55,10 +55,12 @@ interface CoachRequestBody {
     streakDays?: number;
     burnoutScore?: number;
     burnoutZone?: string;
-    avgSleepHours?: number;
-    avgSleepQuality?: number;
-    avgHrv?: number;
-    avgRestingHr?: number;
+    avgSleepHours?: number | null;
+    avgSleepQuality?: number | null;
+    avgHrv?: number | null;
+    avgRestingHr?: number | null;
+    wearableDevice?: string | null;
+    pausedSensors?: string[];
     topDriver?: string;
     recentEntries?: Array<{
       date: string;
@@ -149,7 +151,27 @@ async function startServer() {
       const avgScoreText =
         typeof ctx?.avgScore === 'number' && Number.isFinite(ctx.avgScore) && (ctx?.totalLogged ?? 0) > 0
           ? `${ctx.avgScore.toFixed(1)}/5.0 (${avgState})`
-          : 'No check-ins logged yet';
+          : 'No check-ins logged in this window yet';
+
+      const deviceLabel =
+        ctx?.wearableDevice === null
+          ? 'No wearable paired'
+          : safeText(ctx?.wearableDevice, 48, 'Wearable');
+      const pausedSensors = Array.isArray(ctx?.pausedSensors)
+        ? ctx.pausedSensors.map((s: unknown) => safeText(s, 32, '')).filter(Boolean)
+        : [];
+      const sleepStr =
+        typeof ctx?.avgSleepHours === 'number' && Number.isFinite(ctx.avgSleepHours)
+          ? `${ctx.avgSleepHours.toFixed(1)}h (quality ${fmtNum(ctx?.avgSleepQuality, 0)}/100)`
+          : pausedSensors.includes('Sleep')
+            ? 'Paused in Devices Settings'
+            : 'No synced sleep data';
+      const hrStr =
+        typeof ctx?.avgHrv === 'number' && Number.isFinite(ctx.avgHrv)
+          ? `Est. HRV ${Math.round(ctx.avgHrv)} ms, Resting HR ${fmtNum(ctx?.avgRestingHr, 0)} bpm`
+          : pausedSensors.includes('Heart Rate & HRV')
+            ? 'Heart Rate & HRV paused in Devices Settings'
+            : 'No synced HRV/HR data';
 
       const systemInstruction = `You are WELLBE+ Coach, a calm, evidence-informed emotional well-being and somatic regulation companion.
 Your tone is warm, grounded, concise, adult-oriented, and non-clinical (you are a supportive wellness coach, not a diagnosing doctor).
@@ -159,14 +181,14 @@ USER'S LIVE TELEMETRY & LOGGED DATA (${rangeLabel}):
 - Active check-in streak: ${fmtNum(ctx?.streakDays, 0, '0')} days
 - 7-Day Mood Average: ${avgScoreText}
 - Burnout Resilience Index: ${fmtNum(ctx?.burnoutScore, 0)}/100 (${burnoutZone})
-- Pixel Watch Biometrics (7-day avg): Sleep ${fmtNum(ctx?.avgSleepHours, 1)}h (quality ${fmtNum(ctx?.avgSleepQuality, 0)}/100), Est. HRV ${fmtNum(ctx?.avgHrv, 0)} ms, Resting HR ${fmtNum(ctx?.avgRestingHr, 0)} bpm
+- Wearable (${deviceLabel}) 7-day avg: Sleep ${sleepStr}, ${hrStr}
 - Top Uplifting Driver: ${topDriver}
 
 RECENT MOOD CHECK-INS:
 ${recentList || '- No recent entries logged yet.'}
 
 GUIDELINES:
-1. Ground every response in the user's actual logged emotions, tags, notes, and Pixel Watch biometrics above. Explicitly cite specific numbers or days when noticing a pattern.
+1. Ground every response in the user's actual logged emotions, tags, notes, and active wearable telemetry above. If a sensor is paused or no check-ins exist yet, acknowledge that honestly instead of guessing numbers.
 2. When appropriate, recommend one of the user's built-in WELLBE+ somatic protocols by exact name: "4-7-8 Calm Breathing", "Sunlight & Stretch", "Mindful Grounding Scan", "Savoring Ritual", "Gratitude Capture", or "Voice Panic Anchor".
 3. Keep responses scannable and calm (2–4 short paragraphs or a brief structured reflection with clear next steps, under 220 words). Avoid exclamation-mark hype, clichés, or emojis.
 4. Clearly distinguish observed data ("Based on your last 7 days...") from supportive suggestions.`;
@@ -211,11 +233,18 @@ GUIDELINES:
           ? `${ctx.avgScore.toFixed(1)}/5.0 avg`
           : 'No logs yet';
 
+      const bioCitation =
+        ctx?.wearableDevice === null
+          ? 'No wearable paired'
+          : pausedSensors.length > 0 && typeof ctx?.avgSleepHours !== 'number' && typeof ctx?.avgHrv !== 'number'
+            ? `${deviceLabel} sensors paused`
+            : `Sleep ${fmtNum(ctx?.avgSleepHours, 1, pausedSensors.includes('Sleep') ? 'Paused' : '—')}h · HRV ${fmtNum(ctx?.avgHrv, 0, pausedSensors.includes('Heart Rate & HRV') ? 'Paused' : '—')} ms`;
+
       res.json({
         reply,
         citations: [
           `${safeText(ctx?.rangeLabel, 64, '7-day window')} · ${avgCitation}`,
-          `Sleep ${fmtNum(ctx?.avgSleepHours, 1, '—')}h · HRV ${fmtNum(ctx?.avgHrv, 0, '—')} ms`,
+          bioCitation,
           `Burnout index ${fmtNum(ctx?.burnoutScore, 0, '—')}/100`,
         ],
       });

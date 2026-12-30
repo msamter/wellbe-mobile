@@ -11,6 +11,13 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  retryAttempt: number;
+}
+
+function isChunkLoadError(message: string): boolean {
+  return /loading chunk|dynamically imported module|failed to fetch|importing a module script|chunkloaderror/i.test(
+    message
+  );
 }
 
 /**
@@ -22,9 +29,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   public state: ErrorBoundaryState = {
     hasError: false,
     errorMessage: '',
+    retryAttempt: 0,
   };
 
-  public static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+  public static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
     const message =
       error instanceof Error && error.message
         ? error.message
@@ -45,29 +53,38 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       this.props.resetKey !== undefined &&
       this.props.resetKey !== prevProps.resetKey
     ) {
-      this.setState({ hasError: false, errorMessage: '' });
+      this.setState((prev) => ({
+        hasError: false,
+        errorMessage: '',
+        retryAttempt: prev.retryAttempt + 1,
+      }));
     }
   }
 
   private handleRetry = (): void => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState((prev) => ({
+      hasError: false,
+      errorMessage: '',
+      retryAttempt: prev.retryAttempt + 1,
+    }));
   };
 
   private handleReload = (): void => {
     try {
       window.location.reload();
     } catch {
-      this.setState({ hasError: false, errorMessage: '' });
+      this.handleRetry();
     }
   };
 
   public render(): React.ReactNode {
     if (!this.state.hasError) {
-      return this.props.children;
+      return <React.Fragment key={this.state.retryAttempt}>{this.props.children}</React.Fragment>;
     }
 
     const { variant = 'panel', sectionLabel = 'this view' } = this.props;
     const isPage = variant === 'page';
+    const isChunkError = isChunkLoadError(this.state.errorMessage);
 
     return (
       <div
@@ -96,8 +113,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 {isPage ? 'Something paused unexpectedly' : `Unable to load ${sectionLabel}`}
               </h2>
               <p className="wb-prose mt-1.5 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                Your local mood check-ins and settings remain safely saved on this device. Try
-                reloading {isPage ? 'the app' : sectionLabel} below.
+                {isChunkError
+                  ? 'A view update could not finish loading cleanly. Reloading the page refreshes the latest bundle while keeping your local entries safe.'
+                  : `Your local mood check-ins and settings remain safely saved on this device. Try reloading ${isPage ? 'the app' : sectionLabel} below.`}
               </p>
               {this.state.errorMessage && (
                 <p className="mt-2 truncate font-mono text-xs text-[var(--ink-muted)]">
@@ -122,7 +140,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>Try again</span>
             </button>
-            {isPage && (
+            {(isPage || isChunkError) && (
               <button
                 type="button"
                 data-no-drag-scroll="true"

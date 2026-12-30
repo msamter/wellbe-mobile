@@ -102,8 +102,8 @@ export const SettingsBentoAccordion: React.FC<SettingsBentoAccordionProps> = ({
           onClick={onToggle}
           className="wb-bento-header"
         >
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-2">
+          <span className="block min-w-0 flex-1">
+            <span className="flex items-start gap-2">
               {icon && (
                 <span
                   aria-hidden="true"
@@ -115,16 +115,16 @@ export const SettingsBentoAccordion: React.FC<SettingsBentoAccordionProps> = ({
               <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-[var(--ink-primary)]">
                 {title}
               </span>
-            </div>
+            </span>
 
             {subtitle && (
-              <p className="wb-prose mt-0.5 break-words text-xs font-normal leading-snug text-[var(--ink-muted)]">
+              <span className="wb-prose mt-0.5 block break-words text-xs font-normal leading-snug text-[var(--ink-muted)]">
                 {subtitle}
-              </p>
+              </span>
             )}
 
             {pills.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="mt-2 flex flex-wrap items-center gap-1.5">
                 {pills.map((pill, idx) => (
                   <span
                     key={`${id}-pill-${idx}`}
@@ -134,9 +134,9 @@ export const SettingsBentoAccordion: React.FC<SettingsBentoAccordionProps> = ({
                     {pill.label}
                   </span>
                 ))}
-              </div>
+              </span>
             )}
-          </div>
+          </span>
 
           <span
             aria-hidden="true"

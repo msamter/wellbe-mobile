@@ -192,10 +192,13 @@ export class SoothingAmbientEngine {
 
   private isPlaying = false;
   private isDisposed = false;
+  private desiredPlaying = false;
+  private opSeq = 0;
   private nextBarTime = 0;
   private barIndex = 0;
   private volume01 = 0.45;
   private muted = false;
+  private lastTargetGain = -1;
 
   /** Lazily initialize the Web Audio graph inside a user-gesture or playback call */
   private ensureGraph(): AudioContext | null {
@@ -313,7 +316,7 @@ export class SoothingAmbientEngine {
 
     env.gain.setValueAtTime(0.0001, startTime);
     env.gain.linearRampToValueAtTime(gainPeak, startTime + attack);
-    env.gain.setValueAtTime(gainPeak * 0.92, sustainEnd);
+    env.gain.linearRampToValueAtTime(gainPeak * 0.92, sustainEnd);
     env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
@@ -491,18 +494,48 @@ export class SoothingAmbientEngine {
     });
   }
 
+  private rampMasterGain(ctx: AudioContext, masterGain: GainNode, targetGain: number, durationSec: number): void {
+    const now = ctx.currentTime;
+    const gainParam = masterGain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
+    let heldCurrentValue = false;
+    if (typeof gainParam.cancelAndHoldAtTime === 'function') {
+      try {
+        gainParam.cancelAndHoldAtTime(now);
+        heldCurrentValue = true;
+      } catch {
+        heldCurrentValue = false;
+      }
+    }
+    if (!heldCurrentValue) {
+      gainParam.cancelScheduledValues(now);
+      const currentVal = Math.max(0.0001, gainParam.value);
+      gainParam.setValueAtTime(currentVal, now);
+    }
+    gainParam.linearRampToValueAtTime(Math.max(0.0001, targetGain), now + durationSec);
+    this.lastTargetGain = targetGain;
+  }
+
   private runScheduler = () => {
-    if (!this.isPlaying || !this.ctx || this.ctx.state !== 'running') return;
-    while (this.nextBarTime < this.ctx.currentTime + SCHEDULE_AHEAD_SEC) {
+    if (!this.isPlaying || !this.desiredPlaying || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    // Prevent backlog bar burst when waking from a background-throttled browser tab
+    if (this.nextBarTime < now - 0.15) {
+      this.nextBarTime = now + 0.05;
+    }
+    let scheduled = 0;
+    while (scheduled < 2 && this.nextBarTime < now + SCHEDULE_AHEAD_SEC) {
       this.scheduleBar(this.nextBarTime, this.barIndex);
       this.nextBarTime += BAR_DURATION_SEC;
       this.barIndex += 1;
+      scheduled += 1;
     }
   };
 
   /** Start or resume playback with a smooth, non-startling gain fade-in (~650ms) */
   public async start(volume01: number, muted: boolean): Promise<boolean> {
     if (this.isDisposed) return false;
+    const seq = ++this.opSeq;
+    this.desiredPlaying = true;
     this.volume01 = volume01;
     this.muted = muted;
 
@@ -522,7 +555,15 @@ export class SoothingAmbientEngine {
       }
     }
 
-    // Guard against stopAndDispose() running while ctx.resume() was pending
+    // If paused or superseded while awaiting ctx.resume(), suspend cleanly and do not flag unlock required
+    if (this.opSeq !== seq || !this.desiredPlaying) {
+      if (!this.isDisposed && !this.desiredPlaying && this.ctx === ctx && (ctx.state as string) === 'running') {
+        void ctx.suspend().catch(() => {});
+      }
+      return true;
+    }
+
+    // Guard against stopAndDispose() or autoplay denial while ctx.resume() was pending
     if (this.isDisposed || this.ctx !== ctx || !this.masterGain || (ctx.state as string) !== 'running') {
       return false;
     }
@@ -536,12 +577,10 @@ export class SoothingAmbientEngine {
       this.runScheduler();
       if (this.schedulerTimer !== null) window.clearInterval(this.schedulerTimer);
       this.schedulerTimer = window.setInterval(this.runScheduler, SCHEDULER_TICK_MS);
+      this.rampMasterGain(ctx, this.masterGain, targetGain, FADE_IN_SEC);
+    } else if (Math.abs(targetGain - this.lastTargetGain) > 0.0002) {
+      this.rampMasterGain(ctx, this.masterGain, targetGain, 0.22);
     }
-
-    this.masterGain.gain.cancelScheduledValues(now);
-    const currentVal = Math.max(0.0001, this.masterGain.gain.value);
-    this.masterGain.gain.setValueAtTime(currentVal, now);
-    this.masterGain.gain.linearRampToValueAtTime(targetGain, now + FADE_IN_SEC);
 
     return true;
   }
@@ -550,18 +589,17 @@ export class SoothingAmbientEngine {
   public setVolume(volume01: number, muted: boolean): void {
     this.volume01 = volume01;
     this.muted = muted;
-    if (!this.ctx || !this.masterGain || !this.isPlaying) return;
+    if (!this.ctx || !this.masterGain || !this.isPlaying || !this.desiredPlaying) return;
 
-    const now = this.ctx.currentTime;
     const target = perceptualGain(volume01, muted);
-    this.masterGain.gain.cancelScheduledValues(now);
-    const currentVal = Math.max(0.0001, this.masterGain.gain.value);
-    this.masterGain.gain.setValueAtTime(currentVal, now);
-    this.masterGain.gain.linearRampToValueAtTime(target, now + 0.22);
+    if (Math.abs(target - this.lastTargetGain) <= 0.0002) return;
+    this.rampMasterGain(this.ctx, this.masterGain, target, 0.22);
   }
 
   /** Gently fade out (~550ms) and suspend AudioContext to conserve CPU/battery */
   public pause(): void {
+    this.opSeq += 1;
+    this.desiredPlaying = false;
     this.isPlaying = false;
     if (this.schedulerTimer !== null) {
       window.clearInterval(this.schedulerTimer);
@@ -570,17 +608,13 @@ export class SoothingAmbientEngine {
     if (!this.ctx || !this.masterGain) return;
 
     const ctx = this.ctx;
-    const now = ctx.currentTime;
-    this.masterGain.gain.cancelScheduledValues(now);
-    const currentVal = Math.max(0.0001, this.masterGain.gain.value);
-    this.masterGain.gain.setValueAtTime(currentVal, now);
-    this.masterGain.gain.linearRampToValueAtTime(0.0001, now + FADE_OUT_SEC);
+    this.rampMasterGain(ctx, this.masterGain, 0.0001, FADE_OUT_SEC);
 
     if (this.pauseTimer !== null) window.clearTimeout(this.pauseTimer);
     this.pauseTimer = window.setTimeout(() => {
       this.pauseTimer = null;
-      if (!this.isPlaying && this.ctx && this.ctx.state === 'running') {
-        void this.ctx.suspend().catch(() => {});
+      if (!this.desiredPlaying && !this.isPlaying && this.ctx === ctx && ctx.state === 'running') {
+        void ctx.suspend().catch(() => {});
       }
     }, Math.round((FADE_OUT_SEC + 0.08) * 1000));
   }
@@ -588,6 +622,8 @@ export class SoothingAmbientEngine {
   /** Fade out gently (~450ms) and cleanly release all audio resources on exit/unmount */
   public stopAndDispose(): void {
     if (this.isDisposed) return;
+    this.opSeq += 1;
+    this.desiredPlaying = false;
     this.isDisposed = true;
     this.isPlaying = false;
 
@@ -624,11 +660,7 @@ export class SoothingAmbientEngine {
     };
 
     if (masterGain && ctx.state === 'running') {
-      const now = ctx.currentTime;
-      masterGain.gain.cancelScheduledValues(now);
-      const currentVal = Math.max(0.0001, masterGain.gain.value);
-      masterGain.gain.setValueAtTime(currentVal, now);
-      masterGain.gain.linearRampToValueAtTime(0.0001, now + DISPOSE_FADE_SEC);
+      this.rampMasterGain(ctx, masterGain, 0.0001, DISPOSE_FADE_SEC);
 
       if (this.disposeTimer !== null) window.clearTimeout(this.disposeTimer);
       this.disposeTimer = window.setTimeout(() => {

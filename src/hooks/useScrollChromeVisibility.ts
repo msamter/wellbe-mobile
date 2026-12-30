@@ -36,6 +36,8 @@ export interface UseScrollChromeVisibilityOptions {
  * upward scrolls on 60Hz/120Hz tablets, touchscreens, trackpads, and drag-scroll always
  * reveal both navbars reliably and in sync.
  */
+const CHROME_REVEAL_EVENT = 'wellbe:reveal-chrome';
+
 export function useScrollChromeVisibility({
   activeTab,
   forceVisible,
@@ -54,12 +56,24 @@ export function useScrollChromeVisibility({
 
   const reveal = useCallback(() => {
     commitVisible(true, getDocumentScrollY());
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(CHROME_REVEAL_EVENT));
+    }
+  }, [commitVisible]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSyncReveal = () => {
+      commitVisible(true, getDocumentScrollY());
+    };
+    window.addEventListener(CHROME_REVEAL_EVENT, onSyncReveal);
+    return () => window.removeEventListener(CHROME_REVEAL_EVENT, onSyncReveal);
   }, [commitVisible]);
 
   // Always reveal chrome on tab switch or when overlays / Coach lock visibility
   useEffect(() => {
-    reveal();
-  }, [activeTab, forceVisible, reveal]);
+    commitVisible(true, getDocumentScrollY());
+  }, [activeTab, forceVisible, commitVisible]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

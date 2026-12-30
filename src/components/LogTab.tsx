@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   ChevronDown,
   ChevronUp,
@@ -17,8 +17,10 @@ import { MOOD_BUCKETS, toLocalDateKey } from '../data/wellbeData';
 import { AffectiveGlyph, getQuadrantStyle } from './AffectiveGlyphs';
 import { getEmotionPersonalGlow } from './CompactEmotionMatrix';
 import { downloadFile, entriesToCsv } from '../utils/analytics';
-import { safePrefersReducedMotion } from '../utils/browser';
-import { useAccessibility } from '../context/AccessibilityContext';
+import {
+  useAccessibility,
+  useEffectiveReduceMotion,
+} from '../context/AccessibilityContext';
 import { getM3Spring } from '../design/m3ExpressiveTokens';
 import {
   ExpressiveButton,
@@ -28,6 +30,7 @@ import {
 
 interface LogTabProps {
   isActive?: boolean;
+  todayDateKey?: string;
   entries: MoodEntry[];
   settings: AppSettings;
   onDeleteEntry: (id: string) => void;
@@ -321,7 +324,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
                         ? `Collapse note for ${entry.emotionLabel}`
                         : `Expand note for ${entry.emotionLabel}`
                     }
-                    className="-my-2.5 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
+                    className="-my-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-0.5 rounded px-2 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-soft)]"
                   >
                     <span>{isNoteExpanded ? 'Less' : 'More'}</span>
                     {isNoteExpanded ? (
@@ -403,6 +406,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
     if (!shouldAnimateWave) {
       return (
         <article
+          data-entry-id={entry.id}
           data-pending-delete={isPendingDelete ? 'true' : 'false'}
           data-spotlight={isSpotlightActive ? 'active' : 'idle'}
           className={rowClassName}
@@ -415,6 +419,7 @@ const MoodLogRow: React.FC<MoodLogRowProps> = React.memo(
 
     return (
       <m.article
+        data-entry-id={entry.id}
         data-pending-delete={isPendingDelete ? 'true' : 'false'}
         data-spotlight={isSpotlightActive ? 'active' : 'idle'}
         initial={{
@@ -439,6 +444,7 @@ const LOG_PAGE_SIZE = 40;
 export const LogTab: React.FC<LogTabProps> = React.memo(
   ({
     isActive = true,
+    todayDateKey,
     entries,
     settings,
     onDeleteEntry,
@@ -447,17 +453,26 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
     onOpenQuickCheckIn,
     onNotify,
   }) => {
-    const osReduced = useReducedMotion();
-    const { calmMode, reduceMotion: a11yReduceMotion } = useAccessibility();
-    const effectiveReduceMotion = Boolean(osReduced || settings.reduceMotion || a11yReduceMotion);
+    const {
+      calmMode,
+      reduceMotion: a11yReduceMotion,
+      hasReduceMotionOverride,
+    } = useAccessibility();
+    const appEffectiveReduceMotion = useEffectiveReduceMotion();
+    const effectiveReduceMotion = hasReduceMotionOverride
+      ? appEffectiveReduceMotion
+      : Boolean(appEffectiveReduceMotion || settings.reduceMotion || a11yReduceMotion);
 
     const [activeBucket, setActiveBucket] = useState<'all' | MoodBucket>('all');
     const [visibleCount, setVisibleCount] = useState<number>(LOG_PAGE_SIZE);
     const [focusedFilterIdx, setFocusedFilterIdx] = useState(0);
+    const focusedFilterIdxRef = useRef(0);
+    focusedFilterIdxRef.current = focusedFilterIdx;
     const [menuOpen, setMenuOpen] = useState(false);
     const [confirmClear, setConfirmClear] = useState(false);
     const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(() => new Set());
     const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(() => new Set());
+    const [committedDeleteIds, setCommittedDeleteIds] = useState<Set<string>>(() => new Set());
     const [liveAnnouncement, setLiveAnnouncement] = useState('');
     const [waveRunId, setWaveRunId] = useState(0);
     const [spotlight, setSpotlight] = useState<{
@@ -560,6 +575,29 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
 
         const timerId = window.setTimeout(() => {
           pendingTimersRef.current.delete(id);
+
+          // Transfer keyboard focus off the expiring row so focus never falls back to document.body
+          const activeEl = document.activeElement as HTMLElement | null;
+          const activeRow = activeEl?.closest<HTMLElement>('[data-entry-id]');
+          if (activeRow?.getAttribute('data-entry-id') === id) {
+            const allRows = Array.from(document.querySelectorAll<HTMLElement>('[data-entry-id]'));
+            const idx = allRows.indexOf(activeRow);
+            const fallbackRow =
+              (idx >= 0 && allRows[idx + 1]) || (idx > 0 && allRows[idx - 1]) || null;
+            const nextBtn = fallbackRow?.querySelector<HTMLElement>('button');
+            if (nextBtn) {
+              nextBtn.focus({ preventScroll: true });
+            } else {
+              filterBtnRefs.current[focusedFilterIdxRef.current]?.focus({ preventScroll: true });
+            }
+          }
+
+          setCommittedDeleteIds((prev) => {
+            if (prev.has(id)) return prev;
+            const next = new Set(prev);
+            next.add(id);
+            return next;
+          });
           setPendingDeleteIds((prev) => {
             if (!prev.has(id)) return prev;
             const next = new Set(prev);
@@ -612,15 +650,38 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         const idsToCommit = Array.from(pendingDeleteIdsRef.current);
         cancelAllPendingTimers();
         if (idsToCommit.length > 0) {
+          setCommittedDeleteIds((prev) => {
+            const next = new Set(prev);
+            idsToCommit.forEach((id) => next.add(id));
+            return next;
+          });
           setPendingDeleteIds(new Set());
           idsToCommit.forEach((id) => onDeleteEntryRef.current(id));
         }
       }
     }, [isActive, cancelAllPendingTimers, clearSpotlightTimers]);
 
+    const menuPanelRef = useRef<HTMLDivElement>(null);
+    const menuKeyboardTargetRef = useRef<'first' | 'last' | null>(null);
+    const confirmCancelBtnRef = useRef<HTMLButtonElement>(null);
+
     // Pointer-outside & Escape handler with clean focus return for Export & Data menu
     useEffect(() => {
       if (!menuOpen || !isActive) return;
+      const keyboardTarget = menuKeyboardTargetRef.current;
+      menuKeyboardTargetRef.current = null;
+      let focusRaf: number | null = null;
+      if (keyboardTarget) {
+        focusRaf = window.requestAnimationFrame(() => {
+          focusRaf = null;
+          const items = Array.from(
+            menuPanelRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []
+          );
+          if (items.length === 0) return;
+          const targetEl = keyboardTarget === 'last' ? items[items.length - 1] : items[0];
+          targetEl?.focus({ preventScroll: true });
+        });
+      }
       const handlePointerDown = (e: PointerEvent) => {
         if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
           setMenuOpen(false);
@@ -632,22 +693,47 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
           e.preventDefault();
           setMenuOpen(false);
           setConfirmClear(false);
-          menuTriggerRef.current?.focus();
+          menuTriggerRef.current?.focus({ preventScroll: true });
         }
       };
       document.addEventListener('pointerdown', handlePointerDown);
       document.addEventListener('keydown', handleKeyDown);
       return () => {
+        if (focusRaf !== null) window.cancelAnimationFrame(focusRaf);
         document.removeEventListener('pointerdown', handlePointerDown);
         document.removeEventListener('keydown', handleKeyDown);
       };
     }, [menuOpen, isActive]);
+
+    useEffect(() => {
+      if (!menuOpen || !confirmClear) return;
+      const raf = window.requestAnimationFrame(() => {
+        confirmCancelBtnRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }, [menuOpen, confirmClear]);
 
     const activeEntriesRef = useRef<MoodEntry[]>(entries);
     if (isActive) {
       activeEntriesRef.current = entries;
     }
     const effectiveEntries = isActive ? entries : activeEntriesRef.current;
+
+    const visibleBaseEntries = useMemo(
+      () =>
+        committedDeleteIds.size === 0
+          ? effectiveEntries
+          : effectiveEntries.filter((entry) => !committedDeleteIds.has(entry.id)),
+      [effectiveEntries, committedDeleteIds]
+    );
+
+    // Reset filter bucket back to All when all entries are cleared or deleted
+    useEffect(() => {
+      if (visibleBaseEntries.length === 0 && activeBucket !== 'all') {
+        setActiveBucket('all');
+        setFocusedFilterIdx(0);
+      }
+    }, [visibleBaseEntries.length, activeBucket]);
 
     // Prune stale expanded note & pending delete IDs whenever entries are externally removed or cleared
     useEffect(() => {
@@ -688,34 +774,64 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         });
         return changed ? next : prev;
       });
+
+      setCommittedDeleteIds((prev) => {
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Set<string>();
+        prev.forEach((id) => {
+          if (validIds.has(id)) {
+            next.add(id);
+          } else {
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
     }, [isActive, effectiveEntries]);
 
     const bucketCounts = useMemo(() => {
-      const counts: Record<string, number> = { all: effectiveEntries.length };
+      const counts: Record<string, number> = { all: visibleBaseEntries.length };
       MOOD_BUCKETS.forEach((b) => {
         counts[b.id] = 0;
       });
-      effectiveEntries.forEach((e) => {
+      visibleBaseEntries.forEach((e) => {
         if (e.bucket in counts) counts[e.bucket] += 1;
       });
       return counts;
-    }, [effectiveEntries]);
+    }, [visibleBaseEntries]);
 
     const filteredEntries = useMemo(() => {
-      if (activeBucket === 'all') return effectiveEntries;
-      return effectiveEntries.filter((e) => e.bucket === activeBucket);
-    }, [effectiveEntries, activeBucket]);
+      if (activeBucket === 'all') return visibleBaseEntries;
+      return visibleBaseEntries.filter((e) => e.bucket === activeBucket);
+    }, [visibleBaseEntries, activeBucket]);
+
+    // Prune deleted entry IDs so seenOnLogIdsRef never grows unbounded across deletes
+    useEffect(() => {
+      const activeIds = new Set(entries.map((e) => e.id));
+      for (const id of seenOnLogIdsRef.current) {
+        if (!activeIds.has(id)) {
+          seenOnLogIdsRef.current.delete(id);
+        }
+      }
+    }, [entries]);
 
     // Trigger emotion-colored outline glow + sequential Quick Check-In quadrant font animation
     // strictly the first time the user visits Mood Log and sees their most recently logged emotion.
     useEffect(() => {
-      if (!isActive || entries.length === 0) return;
+      if (!isActive || visibleBaseEntries.length === 0) {
+        clearSpotlightTimers();
+        setSpotlight(null);
+        return;
+      }
 
-      const latest = entries[0];
+      const latest = visibleBaseEntries[0];
       const isLatestVisible =
         filteredEntries.length > 0 && filteredEntries[0].id === latest.id;
 
       if (!isLatestVisible) {
+        clearSpotlightTimers();
+        setSpotlight((curr) => (curr && curr.entryId !== latest.id ? null : curr));
         // Record non-latest visible entries as seen so deleting them never triggers false spotlights,
         // while keeping the unseen latest entry eligible once the user views it.
         filteredEntries.forEach((e) => {
@@ -725,18 +841,17 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
       }
 
       if (seenOnLogIdsRef.current.has(latest.id)) {
-        entries.forEach((e) => seenOnLogIdsRef.current.add(e.id));
+        visibleBaseEntries.forEach((e) => seenOnLogIdsRef.current.add(e.id));
         return;
       }
 
       // Mark all current entries as seen so revisiting Log or deleting top entry won't replay
-      entries.forEach((e) => seenOnLogIdsRef.current.add(e.id));
+      visibleBaseEntries.forEach((e) => seenOnLogIdsRef.current.add(e.id));
 
       clearSpotlightTimers();
       const targetId = latest.id;
-      const prefersReducedMotion = settings.reduceMotion || safePrefersReducedMotion();
 
-      if (prefersReducedMotion) {
+      if (effectiveReduceMotion) {
         setSpotlight({ entryId: targetId, fontPhase: 'idle', fontBreathing: false });
         spotlightGlowEndTimerRef.current = window.setTimeout(() => {
           spotlightGlowEndTimerRef.current = null;
@@ -776,7 +891,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
           setSpotlight((curr) => (curr?.entryId === targetId ? null : curr));
         }, LOG_SPOTLIGHT_GLOW_DURATION_MS);
       }, LOG_SPOTLIGHT_START_DELAY_MS);
-    }, [isActive, entries, filteredEntries, settings.reduceMotion, clearSpotlightTimers]);
+    }, [isActive, visibleBaseEntries, filteredEntries, settings.reduceMotion, clearSpotlightTimers]);
 
     // Halt active font animation immediately if Reduce Motion turns on mid-spotlight
     useEffect(() => {
@@ -811,7 +926,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         list.push(entry);
         map.set(entry.dateKey, list);
       });
-      const todayKey = toLocalDateKey(new Date());
+      const todayKey = todayDateKey ?? toLocalDateKey(new Date());
       let runningRowIdx = 0;
       return Array.from(map.entries()).map(([dateKey, dayEntries]) => {
         const parts = dateKey.split('-').map(Number);
@@ -827,7 +942,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         runningRowIdx += dayEntries.length;
         return { dateKey, label, entries: dayEntries, startRowIdx };
       });
-    }, [visibleEntries]);
+    }, [visibleEntries, todayDateKey]);
 
     const toggleExpandNote = useCallback((id: string) => {
       setExpandedNoteIds((prev) => {
@@ -859,12 +974,16 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         setMenuOpen(false);
         return;
       }
-      downloadFile(
+      const ok = downloadFile(
         `wellbe-mood-log-${toLocalDateKey(new Date())}.json`,
         JSON.stringify(entries, null, 2),
         'application/json'
       );
-      onNotify('Exported JSON journal', `${entries.length} check-ins downloaded`);
+      if (ok) {
+        onNotify('Exported JSON journal', `${entries.length} check-ins downloaded`);
+      } else {
+        onNotify('Download blocked', 'Unable to download JSON inside this preview frame');
+      }
       setMenuOpen(false);
     };
 
@@ -874,12 +993,16 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
         setMenuOpen(false);
         return;
       }
-      downloadFile(
+      const ok = downloadFile(
         `wellbe-mood-log-${toLocalDateKey(new Date())}.csv`,
         entriesToCsv(entries),
         'text/csv;charset=utf-8'
       );
-      onNotify('Exported CSV journal', `${entries.length} check-ins downloaded`);
+      if (ok) {
+        onNotify('Exported CSV journal', `${entries.length} check-ins downloaded`);
+      } else {
+        onNotify('Download blocked', 'Unable to download CSV inside this preview frame');
+      }
       setMenuOpen(false);
     };
 
@@ -910,15 +1033,59 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
             <div className="relative shrink-0" ref={menuRef}>
               <ExpressiveButton
                 ref={menuTriggerRef}
+                id="log-export-menu-trigger"
                 variant="outlined"
                 size="md"
                 selected={menuOpen}
-                onClick={() => {
+                onClick={(e) => {
+                  if (!menuOpen && e.detail === 0) {
+                    menuKeyboardTargetRef.current = 'first';
+                  }
                   setMenuOpen((o) => !o);
                   setConfirmClear(false);
                 }}
+                onKeyDown={(e) => {
+                  if (menuOpen) {
+                    if (e.key === 'ArrowDown' || e.key === 'Home') {
+                      e.preventDefault();
+                      if (confirmClear) {
+                        confirmCancelBtnRef.current?.focus({ preventScroll: true });
+                        return;
+                      }
+                      const first = menuPanelRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+                      first?.focus({ preventScroll: true });
+                    } else if (e.key === 'ArrowUp' || e.key === 'End') {
+                      e.preventDefault();
+                      if (confirmClear) {
+                        confirmCancelBtnRef.current?.focus({ preventScroll: true });
+                        return;
+                      }
+                      const items = Array.from(
+                        menuPanelRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ??
+                          []
+                      );
+                      items[items.length - 1]?.focus({ preventScroll: true });
+                    } else if (e.key === 'Tab') {
+                      setMenuOpen(false);
+                      setConfirmClear(false);
+                    }
+                    return;
+                  }
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    menuKeyboardTargetRef.current = 'first';
+                    setConfirmClear(false);
+                    setMenuOpen(true);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    menuKeyboardTargetRef.current = 'last';
+                    setConfirmClear(false);
+                    setMenuOpen(true);
+                  }
+                }}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
+                aria-controls={menuOpen ? 'log-export-menu' : undefined}
                 aria-label="Export and manage local log data"
                 leadingIcon={<Download className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] sm:h-4 sm:w-4" />}
                 trailingIcon={<MoreHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)] sm:h-4 sm:w-4" />}
@@ -928,14 +1095,53 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
 
               {menuOpen && (
                 <div
+                  ref={menuPanelRef}
+                  id="log-export-menu"
                   role="menu"
+                  aria-labelledby="log-export-menu-trigger"
                   style={{ zIndex: 'var(--z-popover)' }}
-                  className="liquid-glass-strong absolute right-0 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-2"
+                  onKeyDown={(e) => {
+                    if (confirmClear) return;
+                    const items = Array.from(
+                      menuPanelRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ??
+                        []
+                    );
+                    if (items.length === 0) return;
+                    const activeEl = document.activeElement as HTMLButtonElement | null;
+                    const curIdx = activeEl ? items.indexOf(activeEl) : -1;
+
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      const next = items[(curIdx + 1 + items.length) % items.length];
+                      next?.focus({ preventScroll: true });
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      const prev = items[(curIdx - 1 + items.length) % items.length];
+                      prev?.focus({ preventScroll: true });
+                    } else if (e.key === 'Home') {
+                      e.preventDefault();
+                      items[0]?.focus({ preventScroll: true });
+                    } else if (e.key === 'End') {
+                      e.preventDefault();
+                      items[items.length - 1]?.focus({ preventScroll: true });
+                    } else if (e.key === 'Tab') {
+                      setMenuOpen(false);
+                      setConfirmClear(false);
+                    }
+                  }}
+                  className={`liquid-glass-strong absolute mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-2 ${
+                    (menuTriggerRef.current?.getBoundingClientRect().right ?? 300) < 268
+                      ? 'left-0'
+                      : 'right-0'
+                  }`}
                 >
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={handleExportJson}
+                    onClick={() => {
+                      handleExportJson();
+                      menuTriggerRef.current?.focus({ preventScroll: true });
+                    }}
                     className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                   >
                     <FileJson className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
@@ -944,7 +1150,10 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={handleExportCsv}
+                    onClick={() => {
+                      handleExportCsv();
+                      menuTriggerRef.current?.focus({ preventScroll: true });
+                    }}
                     className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
                   >
                     <FileSpreadsheet className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
@@ -959,6 +1168,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                       setPendingDeleteIds(new Set());
                       onResetDemoData();
                       setMenuOpen(false);
+                      menuTriggerRef.current?.focus({ preventScroll: true });
                     }}
                     className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   >
@@ -990,6 +1200,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                               onClearAll();
                               setConfirmClear(false);
                               setMenuOpen(false);
+                              menuTriggerRef.current?.focus({ preventScroll: true });
                             }}
                             style={{
                               backgroundColor: 'var(--q-red-solid)',
@@ -1000,8 +1211,20 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                             Confirm Clear
                           </button>
                           <button
+                            ref={confirmCancelBtnRef}
                             type="button"
-                            onClick={() => setConfirmClear(false)}
+                            onClick={() => {
+                              setConfirmClear(false);
+                              menuKeyboardTargetRef.current = 'last';
+                              window.requestAnimationFrame(() => {
+                                const items = Array.from(
+                                  menuPanelRef.current?.querySelectorAll<HTMLButtonElement>(
+                                    '[role="menuitem"]'
+                                  ) ?? []
+                                );
+                                items[items.length - 1]?.focus({ preventScroll: true });
+                              });
+                            }}
                             className="min-h-[44px] rounded-lg bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--ink-primary)]"
                           >
                             Cancel
@@ -1025,6 +1248,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
               const bucketDef = MOOD_BUCKETS.find((b) => b.id === opt.id);
               const qStyle = bucketDef ? getQuadrantStyle(bucketDef.quadrant) : null;
               const count = bucketCounts[opt.id] ?? 0;
+              const isEmptyCorpus = visibleBaseEntries.length === 0 && opt.id !== 'all';
               return (
                 <ExpressiveChip
                   key={opt.id}
@@ -1034,6 +1258,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   label={opt.shortLabel}
                   count={count}
                   selected={active}
+                  disabled={isEmptyCorpus}
                   showCheckOnSelect={!bucketDef}
                   icon={
                     bucketDef && qStyle ? (
@@ -1087,7 +1312,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
               No matching check-ins
             </p>
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              {entries.length === 0
+              {visibleBaseEntries.length === 0
                 ? 'Log your first emotional check-in to start building local trend insights.'
                 : 'Try switching back to All to inspect your full timeline.'}
             </p>
@@ -1096,7 +1321,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
               size="md"
               className="mt-3.5"
               onClick={
-                entries.length === 0
+                visibleBaseEntries.length === 0
                   ? onOpenQuickCheckIn
                   : () => {
                       setActiveBucket('all');
@@ -1104,11 +1329,11 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                     }
               }
             >
-              {entries.length === 0 ? 'Log First Check-In' : 'Show All Check-Ins'}
+              {visibleBaseEntries.length === 0 ? 'Log First Check-In' : 'Show All Check-Ins'}
             </ExpressiveButton>
           </section>
         ) : (
-          <div key={`log-wave-${waveRunId}`} className="space-y-3">
+          <div className="space-y-3">
             {groupedByDay.map((group) => {
               const isGroupAboveFold = group.startRowIdx < MAX_INITIAL_WAVE_ROWS;
               const shouldAnimateGroup = isGroupAboveFold && !effectiveReduceMotion;
@@ -1222,6 +1447,7 @@ export const LogTab: React.FC<LogTabProps> = React.memo(
                   variant="outlined"
                   size="md"
                   data-no-drag-scroll="true"
+                  className="max-w-full !whitespace-normal text-center leading-snug"
                   onClick={() => setVisibleCount((c) => c + LOG_PAGE_SIZE)}
                 >
                   Show {Math.min(LOG_PAGE_SIZE, remainingEntriesCount)} more check-ins (

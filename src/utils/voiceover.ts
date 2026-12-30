@@ -28,6 +28,7 @@ let activeAudio: HTMLAudioElement | null = null;
 let activeAudioFadeRaf: number | null = null;
 let activeAudioResolve: ((played: boolean) => void) | null = null;
 let activeFetchAbort: AbortController | null = null;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
 
 function flushPendingRevokes(): void {
   if (PENDING_REVOKE_URLS.size === 0) return;
@@ -136,17 +137,22 @@ async function fetchStudioVoiceUrl(
     return cached;
   }
 
+  if (signal?.aborted) return null;
+
   const existing = IN_FLIGHT_FETCHES.get(cacheKey);
   if (existing) {
-    return existing;
+    return awaitWithOptionalAbort(existing, signal);
   }
 
   const promise = (async () => {
+    const reqAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId =
+      reqAbort !== null ? window.setTimeout(() => reqAbort.abort(), 15000) : null;
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal,
+        ...(reqAbort ? { signal: reqAbort.signal } : {}),
         body: JSON.stringify({ text: key, profile }),
       });
       if (!res.ok) return null;
@@ -158,12 +164,35 @@ async function fetchStudioVoiceUrl(
     } catch {
       return null;
     } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
       IN_FLIGHT_FETCHES.delete(cacheKey);
     }
   })();
 
   IN_FLIGHT_FETCHES.set(cacheKey, promise);
-  return promise;
+  return awaitWithOptionalAbort(promise, signal);
+}
+
+function awaitWithOptionalAbort(
+  promise: Promise<string | null>,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise<string | null>((resolve) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (result) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(signal.aborted ? null : result);
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(null);
+      }
+    );
+  });
 }
 
 /** Pre-warm a grounding or breathing cue clip in the background for instant playback */
@@ -270,6 +299,13 @@ export function stopCalmVoice(): void {
     const settle = activeAudioResolve;
     activeAudioResolve = null;
     settle(false);
+  }
+
+  if (activeUtterance) {
+    activeUtterance.onstart = null;
+    activeUtterance.onend = null;
+    activeUtterance.onerror = null;
+    activeUtterance = null;
   }
 
   try {
@@ -394,6 +430,7 @@ export async function speakCalmFemaleVoice(
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
+    activeUtterance = utter;
     const femaleVoice = pickCalmFemaleBrowserVoice(voices);
     if (femaleVoice) {
       utter.voice = femaleVoice;
@@ -410,9 +447,11 @@ export async function speakCalmFemaleVoice(
       if (myToken === activeToken) options.onStart?.();
     };
     utter.onend = () => {
+      if (activeUtterance === utter) activeUtterance = null;
       if (myToken === activeToken) options.onEnd?.();
     };
     utter.onerror = (ev) => {
+      if (activeUtterance === utter) activeUtterance = null;
       if (myToken !== activeToken) return;
       if (ev.error === 'canceled' || ev.error === 'interrupted') return;
       options.onError?.('Audio output blocked or unavailable. Follow visual pacing.');
